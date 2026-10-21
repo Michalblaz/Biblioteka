@@ -31,6 +31,7 @@ import org.example.project.feature.library.LibraryScreen
 @Composable
 fun App(repository: LibraryRepository) {
     val books by repository.books.collectAsState()
+    val collections by repository.collections.collectAsState()
     val scope = rememberCoroutineScope()
     var openBookId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -55,8 +56,21 @@ fun App(repository: LibraryRepository) {
     BibliotekaTheme {
         LibraryScreen(
             books = books,
+            collections = collections,
             openBookId = openBookId,
             onOpenBook = { openBookId = it },
+            onAddCollection = { name, description ->
+                save { repository.addCollection(name, description) }
+            },
+            onUpdateCollection = { id, name, description ->
+                save { repository.updateCollection(id, name, description) }
+            },
+            onDeleteCollection = { id ->
+                save { repository.deleteCollection(id) }
+            },
+            onSetBookCollections = { bookId, ids ->
+                save { repository.setBookCollections(bookId, ids) }
+            },
             onBack = { openBookId = null },
             onUpdateTracking = { bookId, tracking ->
                 save { repository.setTracking(bookId, tracking) }
@@ -82,6 +96,7 @@ fun App(repository: LibraryRepository) {
                     authors = form.authors(),
                     description = form.description,
                     seriesName = form.seriesName.ifBlank { null },
+                    seriesOrder = if (form.seriesName.isBlank()) null else form.seriesOrder,
                     editions = listOf(
                         BookEdition(
                             id = editionId,

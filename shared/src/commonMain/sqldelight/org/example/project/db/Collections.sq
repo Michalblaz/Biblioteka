@@ -1,0 +1,37 @@
+CREATE TABLE collections (
+  id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE collection_books (
+  collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+  book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  PRIMARY KEY (collection_id, book_id)
+);
+CREATE INDEX collection_books_by_book ON collection_books(book_id);
+
+selectCollections:
+SELECT id, name, description, created_at FROM collections ORDER BY name COLLATE NOCASE, id;
+
+selectCollectionMembership:
+SELECT collection_id, book_id FROM collection_books;
+
+insertCollection:
+INSERT INTO collections (id, name, description, created_at) VALUES (?, ?, ?, ?);
+
+updateCollection:
+UPDATE collections SET name = ?, description = ? WHERE id = ?;
+
+deleteCollection:
+DELETE FROM collections WHERE id = ?;
+
+deleteMembershipForBook:
+DELETE FROM collection_books WHERE book_id = ?;
+
+deleteMembershipForCollection:
+DELETE FROM collection_books WHERE collection_id = ?;
+
+insertMembership:
+INSERT OR IGNORE INTO collection_books (collection_id, book_id) VALUES (?, ?);

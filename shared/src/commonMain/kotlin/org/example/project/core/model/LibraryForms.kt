@@ -12,6 +12,7 @@ data class BookFormData(
     val author: String,
     val description: String = "",
     val seriesName: String = "",
+    val seriesOrder: Int? = null,
     val publisher: String = "",
     val isbn: String = "",
     val publicationYear: Int? = null,

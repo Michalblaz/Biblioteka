@@ -12,6 +12,8 @@ data class LibraryBook(
     val authors: List<String>,
     val description: String = "",
     val seriesName: String? = null,
+    val seriesOrder: Int? = null,
+    val collectionIds: Set<String> = emptySet(),
     val editions: List<BookEdition> = emptyList(),
     val copies: List<BookCopy> = emptyList(),
     val primaryEditionId: String? = null,
