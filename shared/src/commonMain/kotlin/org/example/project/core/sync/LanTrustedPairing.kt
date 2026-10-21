@@ -20,6 +20,7 @@ data class TrustedLanState(
     val peers: List<TrustedLanPeer> = emptyList(),
 )
 
+expect fun localLanDeviceLabel(): String
 expect fun loadTrustedLanState(): TrustedLanState
 expect fun saveTrustedLanState(value: TrustedLanState)
 

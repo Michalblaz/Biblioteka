@@ -266,7 +266,7 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                                 try {
                                     val newPeer = withContext(Dispatchers.IO) {
                                         pairLanComputer(remoteIp.trim(), secret,
-                                            "Biblioteka Android")
+                                            localLanDeviceLabel())
                                     }
                                     trustedClients = knownLanPeers(false)
                                     selectedPeerId = newPeer.id
