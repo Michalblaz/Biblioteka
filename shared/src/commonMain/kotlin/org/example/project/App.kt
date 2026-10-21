@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.example.project.core.database.LibraryRepository
 import org.example.project.core.database.newRecordId
+import org.example.project.core.database.currentTimeMillis
 import org.example.project.core.media.readLibraryImage
 import org.example.project.core.media.saveLibraryImage
 import org.example.project.core.designsystem.BibliotekaTheme
@@ -59,6 +60,15 @@ fun App(repository: LibraryRepository) {
             onBack = { openBookId = null },
             onUpdateTracking = { bookId, tracking ->
                 save { repository.setTracking(bookId, tracking) }
+            },
+            onLendCopy = { bookId, copyId, borrower, days, note ->
+                save {
+                    val due = days?.let { currentTimeMillis() + it.toLong() * 86_400_000L }
+                    repository.lendCopy(bookId, copyId, borrower, due, note)
+                }
+            },
+            onReturnLoan = { bookId, loanId ->
+                save { repository.returnLoan(bookId, loanId) }
             },
             onMakeCoverPrimary = { bookId, editionId ->
                 save { repository.setPrimaryEdition(bookId, editionId) }

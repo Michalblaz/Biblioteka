@@ -8,9 +8,10 @@ import kotlinx.coroutines.sync.withLock
 import org.example.project.core.model.BookBinding
 import org.example.project.core.model.BookCopy
 import org.example.project.core.model.BookEdition
-import org.example.project.core.model.CopyOwnership
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.LibraryBook
+import org.example.project.core.model.BookLoan
+import org.example.project.core.model.CopyOwnership
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.ReadingStatus
 import org.example.project.core.model.BookFormData
@@ -20,6 +21,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
     private val database = LibraryDatabase(driver)
     private val queries = database.catalogQueries
     private val trackingQueries = database.trackingQueries
+    private val loanQueries = database.loansQueries
     private val lock = Mutex()
     private val items = MutableStateFlow(readAll())
 
@@ -27,7 +29,11 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
 
     override suspend fun saveBook(book: LibraryBook) {
         lock.withLock {
+            require(items.value.firstOrNull { it.id == book.id }?.loans.isNullOrEmpty()) {
+                "Nie można nadpisywać książki z historią wypożyczeń"
+            }
             database.transaction {
+                loanQueries.deleteLoansForBook(book.id)
                 queries.deleteCopiesForBook(book.id)
                 queries.deleteEditionsForBook(book.id)
                 queries.deleteAuthorsForBook(book.id)
@@ -175,6 +181,9 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
             require(book.editions.any { it.id == editionId }) {
                 "To wydanie nie należy do wybranej książki"
             }
+            require(book.loans.none { loan ->
+                loan.active && book.copies.any { it.id == loan.copyId && it.editionId == editionId }
+            }) { "Najpierw zwróć wypożyczone egzemplarze tego wydania" }
             val remaining = book.editions.filterNot { it.id == editionId }
             val newPrimary = if (book.primaryEdition?.id == editionId) {
                 remaining.firstOrNull()?.id
@@ -182,6 +191,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 book.primaryEditionId
             }
             database.transaction {
+                loanQueries.deleteLoansForEdition(editionId)
                 queries.deleteEditionCopies(editionId)
                 queries.deleteEdition(editionId, bookId)
                 queries.setPrimaryEdition(newPrimary, currentTimeMillis(), bookId)
@@ -200,6 +210,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 "Najpierw zakończ wypożyczenie tego egzemplarza"
             }
             database.transaction {
+                loanQueries.deleteLoansForCopy(copyId)
                 queries.deleteCopy(copyId, copy.editionId)
                 queries.setPrimaryEdition(book.primaryEditionId, currentTimeMillis(), bookId)
             }
@@ -234,9 +245,73 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
         )
     }
 
+    override suspend fun lendCopy(
+        bookId: String,
+        copyId: String,
+        borrower: String,
+        dueAtMillis: Long?,
+        note: String,
+    ) {
+        val name = borrower.trim()
+        require(name.isNotEmpty()) { "Podaj osobę wypożyczającą" }
+        require(name.length <= 120) { "Nazwa osoby jest za długa" }
+        require(note.length <= 1000) { "Notatka jest za długa" }
+        lock.withLock {
+            val book = items.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Nie znaleziono książki")
+            val copy = book.copies.firstOrNull { it.id == copyId }
+                ?: throw IllegalArgumentException("Nie znaleziono egzemplarza")
+            require(copy.ownership == CopyOwnership.OWNED) {
+                "Można wypożyczać tylko własne egzemplarze"
+            }
+            require(!copy.lentOut && book.loans.none { it.copyId == copyId && it.active }) {
+                "Ten egzemplarz jest już wypożyczony"
+            }
+            val now = currentTimeMillis()
+            require(dueAtMillis == null || dueAtMillis >= now) {
+                "Termin zwrotu nie może być wcześniejszy niż data wypożyczenia"
+            }
+            database.transaction {
+                loanQueries.insertLoan(
+                    id = newRecordId(),
+                    copy_id = copyId,
+                    borrower = name,
+                    lent_at = now,
+                    due_at = dueAtMillis,
+                    note = note.trim(),
+                )
+                loanQueries.setCopyLentOut(1L, copyId)
+                queries.setPrimaryEdition(book.primaryEditionId, now, bookId)
+            }
+            items.value = readAll()
+        }
+    }
+
+    override suspend fun returnLoan(bookId: String, loanId: String) {
+        lock.withLock {
+            val book = items.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Nie znaleziono książki")
+            val loan = book.loans.firstOrNull { it.id == loanId && it.active }
+                ?: throw IllegalArgumentException("To wypożyczenie jest już zakończone")
+            val now = currentTimeMillis()
+            database.transaction {
+                loanQueries.finishLoan(now, loanId)
+                loanQueries.setCopyLentOut(0L, loan.copyId)
+                queries.setPrimaryEdition(book.primaryEditionId, now, bookId)
+            }
+            items.value = readAll()
+        }
+    }
+
     override suspend fun deleteBook(bookId: String) {
         lock.withLock {
+            val book = items.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Nie znaleziono książki")
+            require(book.activeLoans.isEmpty() && book.copies.none { it.lentOut }) {
+                "Najpierw zakończ wypożyczenia przed usunięciem książki"
+            }
             database.transaction {
+                loanQueries.deleteLoansForBook(bookId)
                 trackingQueries.deleteTracking(bookId)
                 queries.deleteCopiesForBook(bookId)
                 queries.deleteEditionsForBook(bookId)
@@ -268,6 +343,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
         val editions = queries.selectAllEditions().executeAsList().groupBy { it.book_id }
         val copies = queries.selectAllCopies().executeAsList().groupBy { it.edition_id }
         val trackingByBook = trackingQueries.selectAllTracking().executeAsList().associateBy { it.book_id }
+        val loansByCopy = loanQueries.selectAllLoans().executeAsList().groupBy { it.copy_id }
         return queries.selectAllBooks().executeAsList().map { row ->
             val editionRows = editions[row.id].orEmpty()
             LibraryBook(
@@ -276,6 +352,21 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 description = row.description,
                 seriesName = row.series_name,
                 primaryEditionId = row.primary_edition_id,
+                loans = editionRows.flatMap { edition ->
+                    copies[edition.id].orEmpty().flatMap { copy ->
+                        loansByCopy[copy.id].orEmpty().map { loan ->
+                            BookLoan(
+                                id = loan.id,
+                                copyId = loan.copy_id,
+                                borrower = loan.borrower,
+                                lentAtMillis = loan.lent_at,
+                                dueAtMillis = loan.due_at,
+                                returnedAtMillis = loan.returned_at,
+                                note = loan.note,
+                            )
+                        }
+                    }
+                }.sortedByDescending { it.lentAtMillis },
                 tracking = trackingByBook[row.id]?.let {
                     BookTracking(
                         isWishlisted = it.is_wishlisted != 0L,

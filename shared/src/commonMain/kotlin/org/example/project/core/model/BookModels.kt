@@ -16,6 +16,7 @@ data class LibraryBook(
     val copies: List<BookCopy> = emptyList(),
     val primaryEditionId: String? = null,
     val tracking: BookTracking = BookTracking(),
+    val loans: List<BookLoan> = emptyList(),
 ) {
     init {
         require(editions.map { it.id }.distinct().size == editions.size) {
@@ -23,6 +24,9 @@ data class LibraryBook(
         }
         require(copies.map { it.id }.distinct().size == copies.size) {
             "Copy IDs must be unique within a book"
+        }
+        require(loans.all { loan -> copies.any { it.id == loan.copyId } }) {
+            "Loans must refer to copies of this book"
         }
         require(copies.all { copy -> editions.any { it.id == copy.editionId } }) {
             "Every copy must reference an edition of this book"
@@ -34,6 +38,8 @@ data class LibraryBook(
 
     val primaryEdition: BookEdition?
         get() = editions.firstOrNull { it.id == primaryEditionId } ?: editions.firstOrNull()
+
+    val activeLoans: List<BookLoan> get() = loans.filter { it.active }
 
     val ownedCopyCount: Int
         get() = copies.count { it.ownership == CopyOwnership.OWNED }
