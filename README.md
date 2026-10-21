@@ -1,30 +1,34 @@
-This is a Kotlin Multiplatform project targeting Android, Desktop (JVM).
+# Biblioteka
 
-* [/shared](./shared/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./shared/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./shared/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./shared/src/jvmMain/kotlin)
-    folder is the appropriate location.
+Prywatny katalog książek na **Androida i Windows**, budowany w Kotlin
+i Compose Multiplatform. Docelowo: praca offline z synchronizacją konta
+przez Supabase.
 
-### Running the apps
+## Aktualny stan
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
+Pierwszy krok projektu (M1.1–M1.2) obejmuje ekran katalogu, motyw
+**Atrament i mosiądz** i obsługę wielu wydań, egzemplarzy oraz wyboru
+okładki głównej. Dostępne są **dane demonstracyjne w pamięci**.
+Nie ma jeszcze trwałego zapisu, prawdziwych okładek, logowania ani
+synchronizacji.
 
-- Android app: `./gradlew :androidApp:assembleDebug`
-- Desktop app:
-  - Hot reload: `./gradlew :desktopApp:hotRun --auto`
-  - Standard run: `./gradlew :desktopApp:run`
+Szczegóły, zakres oraz następne kroki: [docs/M1_FUNDAMENT.md](docs/M1_FUNDAMENT.md).
 
-### Running tests
+## Moduły
 
-Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
+- shared — wspólny UI, model i przyszła logika/repozytoria.
+- androidApp — uruchomienie na Androidzie.
+- desktopApp — uruchomienie na Windowsie przez JVM.
 
-- Android tests: `./gradlew :shared:testAndroidHostTest`
-- Desktop tests: `./gradlew :shared:jvmTest`
+## Uruchomienie (Windows)
 
----
+Wymagane: JDK zgodne z konfiguracją Gradle, Android SDK dla Androida.
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+~~~powershell
+.\gradlew.bat :desktopApp:run
+.\gradlew.bat :androidApp:assembleDebug
+.\gradlew.bat :shared:jvmTest
+~~~
+
+Gradle i wersje bibliotek pochodzą z wygenerowanego szkieletu kreatora
+Kotlin Multiplatform. Projekt nie ma jeszcze skonfigurowanego CI.
