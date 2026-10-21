@@ -181,9 +181,10 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
             require(book.editions.any { it.id == editionId }) {
                 "To wydanie nie należy do wybranej książki"
             }
-            require(book.loans.none { loan ->
-                loan.active && book.copies.any { it.id == loan.copyId && it.editionId == editionId }
-            }) { "Najpierw zwróć wypożyczone egzemplarze tego wydania" }
+            require(book.copies.none { it.editionId == editionId && it.lentOut } &&
+                book.loans.none { loan ->
+                    loan.active && book.copies.any { it.id == loan.copyId && it.editionId == editionId }
+                }) { "Najpierw zwróć wypożyczone egzemplarze tego wydania" }
             val remaining = book.editions.filterNot { it.id == editionId }
             val newPrimary = if (book.primaryEdition?.id == editionId) {
                 remaining.firstOrNull()?.id
@@ -206,7 +207,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 ?: throw IllegalArgumentException("Nie znaleziono książki")
             val copy = book.copies.firstOrNull { it.id == copyId }
                 ?: throw IllegalArgumentException("Nie znaleziono egzemplarza")
-            require(!copy.lentOut) {
+            require(!copy.lentOut && book.loans.none { it.copyId == copyId && it.active }) {
                 "Najpierw zakończ wypożyczenie tego egzemplarza"
             }
             database.transaction {

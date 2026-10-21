@@ -170,7 +170,7 @@ private fun LendDialog(
     var note by remember { mutableStateOf("") }
     val due = if (days.isBlank()) null else days.toIntOrNull()
     val valid = borrower.trim().isNotBlank() && borrower.length <= 120 &&
-        note.length <= 1000 && (days.isBlank() || due != null && due in 0..3650)
+        note.length <= 1000 && (days.isBlank() || due != null && due in 1..3650)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -190,7 +190,7 @@ private fun LendDialog(
                     value = days, onValueChange = { days = it },
                     label = { Text("Zwrot za ile dni? (puste = bez terminu)") },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    isError = !days.isBlank() && (due == null || due !in 0..3650),
+                    isError = !days.isBlank() && (due == null || due !in 1..3650),
                 )
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
