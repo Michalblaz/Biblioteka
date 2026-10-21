@@ -35,7 +35,7 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
     val host = remember(repository) { createLanServer(repository) }
     val scope = rememberCoroutineScope()
     var hosting by remember { mutableStateOf(false) }
-    var remoteIp by remember { mutableStateOf("") }
+    var remoteIp by remember { mutableStateOf(loadLastLanHostIp()) }
     var qrIp by remember(host) { mutableStateOf(host?.addresses?.firstOrNull().orEmpty()) }
     var discovered by remember { mutableStateOf<List<DiscoveredLanHost>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
@@ -198,6 +198,7 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                                     requestLanExchange(remoteIp.trim(), secret, encodeSyncSnapshot(data))
                                 }
                                 val reply = decodeSyncReply(replyText)
+                                saveLastLanHostIp(remoteIp.trim())
                                 val imported = withContext(Dispatchers.IO) {
                                     repository.importMissingFromLan(reply.snapshot)
                                 }
