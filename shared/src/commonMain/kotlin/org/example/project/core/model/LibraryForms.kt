@@ -17,6 +17,7 @@ data class BookFormData(
     val publicationYear: Int? = null,
     val binding: BookBinding = BookBinding.UNKNOWN,
     val coverUrl: String? = null,
+    val wishlistOnly: Boolean = false,
 ) {
     fun authors(): List<String> =
         author.split(";").map { it.trim() }.filter { it.isNotEmpty() }

@@ -11,12 +11,15 @@ import org.example.project.core.model.BookEdition
 import org.example.project.core.model.CopyOwnership
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.LibraryBook
+import org.example.project.core.model.BookTracking
+import org.example.project.core.model.ReadingStatus
 import org.example.project.core.model.BookFormData
 import org.example.project.db.LibraryDatabase
 
 class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryRepository {
     private val database = LibraryDatabase(driver)
     private val queries = database.catalogQueries
+    private val trackingQueries = database.trackingQueries
     private val lock = Mutex()
     private val items = MutableStateFlow(readAll())
 
@@ -55,6 +58,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                         lent_out = if (copy.lentOut) 1L else 0L,
                     )
                 }
+                writeTracking(book.id, book.tracking)
             }
             items.value = readAll()
         }
@@ -203,9 +207,37 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
         }
     }
 
+    override suspend fun setTracking(bookId: String, tracking: BookTracking) {
+        lock.withLock {
+            require(items.value.any { it.id == bookId }) { "Nie znaleziono książki" }
+            database.transaction {
+                writeTracking(bookId, tracking)
+                queries.setPrimaryEdition(
+                    items.value.first { it.id == bookId }.primaryEditionId,
+                    currentTimeMillis(),
+                    bookId,
+                )
+            }
+            items.value = readAll()
+        }
+    }
+
+    private fun writeTracking(bookId: String, tracking: BookTracking) {
+        trackingQueries.upsertTracking(
+            book_id = bookId,
+            is_wishlisted = if (tracking.isWishlisted) 1L else 0L,
+            reading_status = tracking.readingStatus.name,
+            current_page = tracking.currentPage.toLong(),
+            total_pages = tracking.totalPages.toLong(),
+            rating = tracking.rating.toLong(),
+            updated_at = currentTimeMillis(),
+        )
+    }
+
     override suspend fun deleteBook(bookId: String) {
         lock.withLock {
             database.transaction {
+                trackingQueries.deleteTracking(bookId)
                 queries.deleteCopiesForBook(bookId)
                 queries.deleteEditionsForBook(bookId)
                 queries.deleteAuthorsForBook(bookId)
@@ -235,6 +267,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
         val authors = queries.selectAllAuthors().executeAsList().groupBy { it.book_id }
         val editions = queries.selectAllEditions().executeAsList().groupBy { it.book_id }
         val copies = queries.selectAllCopies().executeAsList().groupBy { it.edition_id }
+        val trackingByBook = trackingQueries.selectAllTracking().executeAsList().associateBy { it.book_id }
         return queries.selectAllBooks().executeAsList().map { row ->
             val editionRows = editions[row.id].orEmpty()
             LibraryBook(
@@ -243,6 +276,15 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 description = row.description,
                 seriesName = row.series_name,
                 primaryEditionId = row.primary_edition_id,
+                tracking = trackingByBook[row.id]?.let {
+                    BookTracking(
+                        isWishlisted = it.is_wishlisted != 0L,
+                        readingStatus = ReadingStatus.valueOf(it.reading_status),
+                        currentPage = it.current_page.toInt(),
+                        totalPages = it.total_pages.toInt(),
+                        rating = it.rating.toInt(),
+                    )
+                } ?: BookTracking(),
                 authors = authors[row.id].orEmpty().map { it.author_name },
                 editions = editionRows.map { edition ->
                     BookEdition(

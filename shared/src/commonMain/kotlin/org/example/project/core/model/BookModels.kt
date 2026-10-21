@@ -15,6 +15,7 @@ data class LibraryBook(
     val editions: List<BookEdition> = emptyList(),
     val copies: List<BookCopy> = emptyList(),
     val primaryEditionId: String? = null,
+    val tracking: BookTracking = BookTracking(),
 ) {
     init {
         require(editions.map { it.id }.distinct().size == editions.size) {
