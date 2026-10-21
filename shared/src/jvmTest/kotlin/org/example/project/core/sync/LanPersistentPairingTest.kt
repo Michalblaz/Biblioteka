@@ -140,6 +140,7 @@ class LanPersistentPairingTest {
             assertFailsWith<Exception> {
                 sendLanPairRequest("127.0.0.1", server.secret, encoded)
             }
+            Unit
         } finally {
             server.stop()
             repo.close()
