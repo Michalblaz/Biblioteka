@@ -9,6 +9,11 @@ import java.io.InputStream
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import java.net.DatagramSocket
+import java.net.DatagramPacket
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.InetAddress
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 
@@ -34,6 +39,8 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
 
     private var server: HttpServer? = null
     private var workers: ExecutorService? = null
+    private var discoverySocket: DatagramSocket? = null
+    private var discoveryThread: Thread? = null
 
     @Synchronized
     override fun start() {
@@ -48,6 +55,7 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
             created.start()
             server = created
             workers = pool
+            startDiscovery()
         } catch (e: Exception) {
             created.stop(0)
             pool.shutdownNow()
@@ -57,10 +65,51 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
 
     @Synchronized
     override fun stop() {
+        discoverySocket?.close()
+        discoverySocket = null
+        discoveryThread?.interrupt()
+        discoveryThread = null
         server?.stop(0)
         server = null
         workers?.shutdownNow()
         workers = null
+    }
+
+    /** UDP broadcast is only an address hint; the secret is NEVER advertised. */
+    private fun startDiscovery() {
+        try {
+            val socket = DatagramSocket(LAN_DISCOVERY_PORT)
+            socket.soTimeout = 800
+            discoverySocket = socket
+            discoveryThread = Thread({
+                val label = (System.getenv("COMPUTERNAME") ?: "Biblioteka Windows")
+                    .take(48).replace('|', ' ')
+                val answer = (LAN_DISCOVERY_REPLY + "|" + label).encodeToByteArray()
+                while (!socket.isClosed && !Thread.currentThread().isInterrupted) {
+                    val buf = ByteArray(256)
+                    val packet = DatagramPacket(buf, buf.size)
+                    try {
+                        socket.receive(packet)
+                        val remote = packet.address.hostAddress.orEmpty()
+                        val query = String(packet.data, packet.offset, packet.length, Charsets.UTF_8)
+                        if (isPrivateLanAddress(remote) && query == LAN_DISCOVERY_REQUEST) {
+                            socket.send(DatagramPacket(answer, answer.size, packet.address, packet.port))
+                        }
+                    } catch (_: SocketTimeoutException) {
+                        // Check for stop, then continue listening.
+                    } catch (_: Exception) {
+                        if (socket.isClosed) break
+                    }
+                }
+            }, "biblioteka-lan-discovery").apply {
+                isDaemon = true
+                start()
+            }
+        } catch (_: Exception) {
+            // A blocked UDP port must not prevent manual IP+code pairing.
+            discoverySocket?.close()
+            discoverySocket = null
+        }
     }
 
     private fun handle(exchange: HttpExchange) {

@@ -2,10 +2,12 @@ package org.example.project.feature.library
 
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,9 +36,25 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var hosting by remember { mutableStateOf(false) }
     var remoteIp by remember { mutableStateOf("") }
+    var qrIp by remember(host) { mutableStateOf(host?.addresses?.firstOrNull().orEmpty()) }
+    var discovered by remember { mutableStateOf<List<DiscoveredLanHost>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
     var secret by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    val scanQr = rememberLanQrScanner(
+        onScanned = { content ->
+            val parsed = parseLanPairingCode(content)
+            if (parsed != null) {
+                remoteIp = parsed.ip
+                secret = parsed.secret
+                message = "Kod QR odczytany. Możesz uruchomić synchronizację."
+            } else {
+                message = "Niepoprawny kod QR."
+            }
+        },
+        onError = { message = it },
+    )
 
     DisposableEffect(host) {
         onDispose { host?.stop() }
@@ -44,16 +62,15 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Synchronizacja LAN — etap 1") },
+        title = { Text("Synchronizacja LAN — parowanie") },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "Komputer i telefon muszą być podłączone do tej samej sieci Wi-Fi/LAN. " +
-                        "Nowe książki i półki są dopisywane na obu urządzeniach. " +
-                        "Istniejące rekordy nigdy nie są automatycznie zastępowane.",
+                    "Połącz urządzenia przez ten sam router. Nowe książki i półki " +
+                        "zostaną wymienione w obie strony. Istniejące wpisy nie są nadpisywane.",
                     fontSize = 12.sp,
                 )
                 if (host != null) {
@@ -92,13 +109,73 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                         Text("Tajny kod tej sesji (wprowadź na telefonie):",
                             style = MaterialTheme.typography.labelLarge)
                         SelectionContainer { Text(host.secret, color = MaterialTheme.colorScheme.primary) }
-                        Text("Kod zmienia się po ponownym otwarciu okna. Nie udostępniaj go obcym.",
-                            fontSize = 11.sp)
+                        Text("Skanowanie QR na telefonie (wybierz właściwy adres, jeśli masz kilka):",
+                            fontSize = 12.sp)
+                        if (host.addresses.size > 1) {
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                host.addresses.forEach { address ->
+                                    FilterChip(
+                                        selected = qrIp == address,
+                                        onClick = { qrIp = address },
+                                        label = { Text(address) },
+                                    )
+                                }
+                            }
+                        }
+                        if (isPrivateLanAddress(qrIp)) {
+                            LanPairingQrCode(qrIp, host.secret)
+                        }
+                        Text(
+                            "Kod QR zawiera tajny klucz tej sesji. Nie pokazuj go nieznajomym. " +
+                                "Zamknięcie okna wyłącza serwer.",
+                            fontSize = 11.sp,
+                        )
                     }
                 }
 
                 Text(if (host == null) "Połącz telefon z komputerem" else "2. Połącz to urządzenie",
                     style = MaterialTheme.typography.titleSmall)
+                if (scanQr != null) {
+                    Button(onClick = scanQr) { Text("Skanuj kod QR z komputera") }
+                }
+                OutlinedButton(
+                    enabled = !searching,
+                    onClick = {
+                        scope.launch {
+                            searching = true
+                            try {
+                                discovered = discoverLanHosts()
+                                message = if (discovered.isEmpty())
+                                    "Nie wykryto komputera. Możesz wpisać IP ręcznie; " +
+                                        "sprawdź zaporę Windows i sieć Wi-Fi."
+                                else "Znaleziono komputerów: " + discovered.size +
+                                    ". Wybierz komputer i podaj kod sesji albo zeskanuj QR."
+                                if (discovered.size == 1) remoteIp = discovered.first().ip
+                            } catch (e: Exception) {
+                                message = "Błąd wyszukiwania: " + (e.message ?: "sieć niedostępna")
+                            } finally {
+                                searching = false
+                            }
+                        }
+                    },
+                ) { Text(if (searching) "Szukam..." else "Znajdź komputer w sieci") }
+                if (discovered.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        discovered.forEach { candidate ->
+                            FilterChip(
+                                selected = remoteIp == candidate.ip,
+                                onClick = { remoteIp = candidate.ip },
+                                label = { Text(candidate.name + " · " + candidate.ip) },
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = remoteIp, onValueChange = { remoteIp = it },
                     label = { Text("Adres IPv4 komputera (np. 192.168.1.12)") },
@@ -110,8 +187,7 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 Button(
-                    enabled = !busy && isPrivateLanAddress(remoteIp.trim()) &&
-                        secret.length == 32 && secret.all { it in "0123456789abcdefABCDEF" },
+                    enabled = !busy && isPrivateLanAddress(remoteIp.trim()) && isLanSecret(secret),
                     onClick = {
                         scope.launch {
                             busy = true
@@ -143,9 +219,10 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                     Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
                 Text(
-                    "W tej wersji lokalne zdjęcia okładek i edycje już istniejących " +
-                        "książek nie są jeszcze wymieniane. Nie ma też synchronizacji usuwania. " +
-                        "Treść pakietów jest szyfrowana, ale korzystaj wyłącznie z zaufanej sieci prywatnej.",
+                    "To etap parowania i wykrywania: nadal synchronizujemy tylko nowe " +
+                        "książki i półki. Zmiany istniejących rekordów, ich usunięcia i " +
+                        "lokalne pliki okładek wymagają następnego etapu. " +
+                        "Korzystaj z zaufanej sieci prywatnej.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
