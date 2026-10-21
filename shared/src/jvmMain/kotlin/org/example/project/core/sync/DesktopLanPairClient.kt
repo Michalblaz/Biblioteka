@@ -29,8 +29,17 @@ actual suspend fun sendLanPairRequest(
             error(if (status == 401) "Kod QR wygasł lub jest nieprawidłowy."
                 else "Komputer odrzucił parowanie (HTTP " + status + ").")
         }
-        val response = connection.inputStream.use { it.readNBytes(4000) }.decodeToString()
-        require(response.length < 4000)
+        val response = connection.inputStream.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                require(output.size() + count <= 4000) { "Za duża odpowiedź parowania" }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray().decodeToString()
+        }
         decryptLanPayload(response, sessionSecret)
     } finally {
         connection.disconnect()
