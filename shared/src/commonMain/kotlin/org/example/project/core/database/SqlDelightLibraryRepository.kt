@@ -106,7 +106,9 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                             if (copy.lentOut) 1L else 0L,
                         )
                     }
-                    book.loans.forEach { loan ->
+                    // Historical loans must be finished before inserting an active loan
+                    // because a partial UNIQUE index permits only one outstanding loan.
+                    book.loans.sortedBy { it.active }.forEach { loan ->
                         loanQueries.insertLoan(
                             loan.id, loan.copyId, loan.borrower, loan.lentAtMillis,
                             loan.dueAtMillis, loan.note,
