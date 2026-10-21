@@ -3,6 +3,7 @@ CREATE TABLE books (
  title TEXT NOT NULL,
  description TEXT NOT NULL DEFAULT '',
  series_name TEXT,
+ series_order INTEGER,
  primary_edition_id TEXT,
  updated_at INTEGER NOT NULL DEFAULT 0
 );
@@ -36,7 +37,7 @@ CREATE TABLE copies (
 CREATE INDEX copies_by_edition ON copies(edition_id);
 
 selectAllBooks:
-SELECT id, title, description, series_name, primary_edition_id, updated_at
+SELECT id, title, description, series_name, series_order, primary_edition_id, updated_at
 FROM books ORDER BY title COLLATE NOCASE, id;
 
 selectAllAuthors:
@@ -50,8 +51,8 @@ selectAllCopies:
 SELECT id, edition_id, ownership, location, lent_out FROM copies ORDER BY rowid;
 
 upsertBook:
-INSERT OR REPLACE INTO books(id, title, description, series_name, primary_edition_id, updated_at)
-VALUES (?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO books(id, title, description, series_name, series_order, primary_edition_id, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 insertAuthor:
 INSERT INTO book_authors(book_id, sort_order, author_name) VALUES (?, ?, ?);
@@ -81,7 +82,7 @@ UPDATE books SET primary_edition_id = ?, updated_at = ? WHERE id = ?;
 
 updateBookMetadata:
 UPDATE books
-SET title = ?, description = ?, series_name = ?, updated_at = ?
+SET title = ?, description = ?, series_name = ?, series_order = ?, updated_at = ?
 WHERE id = ?;
 
 updateEditionMetadata:

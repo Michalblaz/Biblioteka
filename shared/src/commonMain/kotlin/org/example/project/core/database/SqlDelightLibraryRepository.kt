@@ -11,6 +11,7 @@ import org.example.project.core.model.BookEdition
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.BookLoan
+import org.example.project.core.model.BookCollection
 import org.example.project.core.model.CopyOwnership
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.ReadingStatus
@@ -22,10 +23,13 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
     private val queries = database.catalogQueries
     private val trackingQueries = database.trackingQueries
     private val loanQueries = database.loansQueries
+    private val shelfQueries = database.collectionsQueries
     private val lock = Mutex()
     private val items = MutableStateFlow(readAll())
+    private val shelves = MutableStateFlow(readCollections())
 
     override val books: StateFlow<List<LibraryBook>> = items
+    override val collections: StateFlow<List<BookCollection>> = shelves
 
     override suspend fun saveBook(book: LibraryBook) {
         lock.withLock {
@@ -42,6 +46,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                     title = book.title,
                     description = book.description,
                     series_name = book.seriesName,
+                    series_order = book.seriesOrder?.toLong(),
                     primary_edition_id = book.primaryEditionId,
                     updated_at = currentTimeMillis(),
                 )
@@ -65,6 +70,13 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                     )
                 }
                 writeTracking(book.id, book.tracking)
+                shelfQueries.deleteMembershipForBook(book.id)
+                book.collectionIds.forEach { collectionId ->
+                    require(shelves.value.any { it.id == collectionId }) {
+                        "Nieznana kolekcja: $collectionId"
+                    }
+                    shelfQueries.insertMembership(collectionId, book.id)
+                }
             }
             items.value = readAll()
         }
@@ -125,6 +137,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                     title = changes.title.trim(),
                     description = changes.description.trim(),
                     series_name = changes.seriesName.trim().ifBlank { null },
+                    series_order = if (changes.seriesName.isBlank()) null else changes.seriesOrder?.toLong(),
                     updated_at = currentTimeMillis(),
                     id = bookId,
                 )
@@ -304,6 +317,71 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
         }
     }
 
+    override suspend fun addCollection(name: String, description: String) {
+        val clean = name.trim()
+        require(clean.isNotBlank() && clean.length <= 100) { "Nazwa półki musi mieć 1–100 znaków" }
+        require(description.length <= 500) { "Opis półki jest zbyt długi" }
+        lock.withLock {
+            require(shelves.value.none { it.name.equals(clean, ignoreCase = true) }) {
+                "Półka o tej nazwie już istnieje"
+            }
+            shelfQueries.insertCollection(newRecordId(), clean, description.trim(), currentTimeMillis())
+            shelves.value = readCollections()
+        }
+    }
+
+    override suspend fun updateCollection(collectionId: String, name: String, description: String) {
+        val clean = name.trim()
+        require(clean.isNotBlank() && clean.length <= 100) { "Nazwa półki musi mieć 1–100 znaków" }
+        require(description.length <= 500) { "Opis półki jest zbyt długi" }
+        lock.withLock {
+            require(shelves.value.any { it.id == collectionId }) { "Nie znaleziono półki" }
+            require(shelves.value.none { it.id != collectionId && it.name.equals(clean, true) }) {
+                "Półka o tej nazwie już istnieje"
+            }
+            shelfQueries.updateCollection(clean, description.trim(), collectionId)
+            shelves.value = readCollections()
+        }
+    }
+
+    override suspend fun deleteCollection(collectionId: String) {
+        lock.withLock {
+            require(shelves.value.any { it.id == collectionId }) { "Nie znaleziono półki" }
+            database.transaction {
+                shelfQueries.deleteMembershipForCollection(collectionId)
+                shelfQueries.deleteCollection(collectionId)
+            }
+            shelves.value = readCollections()
+            items.value = readAll()
+        }
+    }
+
+    override suspend fun setBookCollections(bookId: String, collectionIds: Set<String>) {
+        lock.withLock {
+            val book = items.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Nie znaleziono książki")
+            require(collectionIds.all { id -> shelves.value.any { it.id == id } }) {
+                "Wybrano nieistniejącą półkę"
+            }
+            database.transaction {
+                shelfQueries.deleteMembershipForBook(bookId)
+                collectionIds.forEach { shelfQueries.insertMembership(it, bookId) }
+                queries.setPrimaryEdition(book.primaryEditionId, currentTimeMillis(), bookId)
+            }
+            items.value = readAll()
+        }
+    }
+
+    private fun readCollections(): List<BookCollection> =
+        shelfQueries.selectCollections().executeAsList().map {
+            BookCollection(
+                id = it.id,
+                name = it.name,
+                description = it.description,
+                createdAtMillis = it.created_at,
+            )
+        }
+
     override suspend fun deleteBook(bookId: String) {
         lock.withLock {
             val book = items.value.firstOrNull { it.id == bookId }
@@ -312,6 +390,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 "Najpierw zakończ wypożyczenia przed usunięciem książki"
             }
             database.transaction {
+                shelfQueries.deleteMembershipForBook(bookId)
                 loanQueries.deleteLoansForBook(bookId)
                 trackingQueries.deleteTracking(bookId)
                 queries.deleteCopiesForBook(bookId)
@@ -336,10 +415,14 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
     }
 
     override suspend fun refresh() {
-        lock.withLock { items.value = readAll() }
+        lock.withLock {
+            items.value = readAll()
+            shelves.value = readCollections()
+        }
     }
 
     private fun readAll(): List<LibraryBook> {
+        val membersByBook = shelfQueries.selectCollectionMembership().executeAsList().groupBy { it.book_id }
         val authors = queries.selectAllAuthors().executeAsList().groupBy { it.book_id }
         val editions = queries.selectAllEditions().executeAsList().groupBy { it.book_id }
         val copies = queries.selectAllCopies().executeAsList().groupBy { it.edition_id }
@@ -352,6 +435,8 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 title = row.title,
                 description = row.description,
                 seriesName = row.series_name,
+                seriesOrder = row.series_order?.toInt(),
+                collectionIds = membersByBook[row.id].orEmpty().map { it.collection_id }.toSet(),
                 primaryEditionId = row.primary_edition_id,
                 loans = editionRows.flatMap { edition ->
                     copies[edition.id].orEmpty().flatMap { copy ->

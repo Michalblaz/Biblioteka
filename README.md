@@ -1,29 +1,31 @@
 # Biblioteka
 
-Prywatny katalog książek Android + Windows (Kotlin Compose Multiplatform).
+Prywatny katalog książek na Android + Windows (Kotlin + Compose Multiplatform).
 Motyw Atrament i mosiądz.
 
-## M3 — wypożyczenia i historia egzemplarzy
-- Katalog książek, wydania, okładki, fizyczne egzemplarze, edycja i usuwanie.
-- Import metadanych po ISBN przez Open Library i skanowanie Android (Google Play Services).
-- Lista życzeń, także dla książek bez posiadanego egzemplarza.
-- Wypożyczanie własnych egzemplarzy z terminem i notatką, zwroty i historia.
-- Osobny widok aktywnych wypożyczeń, ostrzeżenia po terminie.
-- Status czytania: nieczytana, czytam, przeczytana, odłożona.
-- Postęp w stronach i procentach, ocena 0–5.
-- Filtrowanie i sortowanie w katalogu.
-- SQLite/SQLDelight z migracją v1 → v2 (dotychczasowe wpisy zostają).
+## Aktualne funkcje — M4
+- Katalog książek, wydania, okładki i egzemplarze (SQLite offline).
+- Edycja i usuwanie książek, wydań i egzemplarzy.
+- Import danych po ISBN z Open Library; na Androidzie skaner aparatem.
+- Lista życzeń, status i postęp czytania, ocena książki.
+- Wypożyczenia własnych egzemplarzy, terminy zwrotu i historia.
+- **Serie książkowe:** nazwa, numer tomu i kolejność tomów w katalogu.
+- **Własne kolekcje/półki:** tworzenie, edycja, usuwanie, przypisywanie
+  książki do wielu półek i filtrowanie po półce.
+- Migracje bazy SQLite 1→2→3→4 zachowują dotychczasowe wpisy.
 
-W planie: kolekcje, logowanie i synchronizacja Android–Windows.
+Do zrobienia: konta użytkowników, prywatna synchronizacja Android–Windows,
+zaawansowany import/eksport i kopia bezpieczeństwa.
 
-Dokumentacja: [M3](docs/M3_WYPOZYCZENIA.md), [M2](docs/M2_CZYTANIE_I_ZYCZENIA.md).
+Dokumentacja: [M4](docs/M4_SERIE_KOLEKCJE.md),
+[M3](docs/M3_WYPOZYCZENIA.md), [M2](docs/M2_CZYTANIE_I_ZYCZENIA.md).
 
-Windows (JDK 21, Android SDK, Gradle Wrapper):
+## Uruchomienie Windows (JDK 21 i Android SDK)
 
     git checkout main
     git pull origin main
     .\gradlew.bat :desktopApp:run
 
-Android:
+Android debug APK:
 
     .\gradlew.bat :androidApp:assembleDebug

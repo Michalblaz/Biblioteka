@@ -1,0 +1,13 @@
+ALTER TABLE books ADD COLUMN series_order INTEGER;
+CREATE TABLE collections (
+  id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE collection_books (
+  collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+  book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  PRIMARY KEY (collection_id, book_id)
+);
+CREATE INDEX collection_books_by_book ON collection_books(book_id);

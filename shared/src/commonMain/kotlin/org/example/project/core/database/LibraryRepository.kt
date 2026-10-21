@@ -4,12 +4,14 @@ import kotlinx.coroutines.flow.StateFlow
 import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.BookLoan
+import org.example.project.core.model.BookCollection
 import org.example.project.core.model.BookEdition
 import org.example.project.core.model.BookFormData
 
 /** Interfejs repozytorium lokalnego. Warstwa sync powstanie w późniejszym etapie. */
 interface LibraryRepository {
     val books: StateFlow<List<LibraryBook>>
+    val collections: StateFlow<List<BookCollection>>
     suspend fun saveBook(book: LibraryBook)
     suspend fun addEdition(bookId: String, edition: org.example.project.core.model.BookEdition, firstCopy: org.example.project.core.model.BookCopy)
     suspend fun addCopy(bookId: String, copy: org.example.project.core.model.BookCopy)
@@ -20,6 +22,10 @@ interface LibraryRepository {
     suspend fun setTracking(bookId: String, tracking: BookTracking)
     suspend fun lendCopy(bookId: String, copyId: String, borrower: String, dueAtMillis: Long?, note: String)
     suspend fun returnLoan(bookId: String, loanId: String)
+    suspend fun addCollection(name: String, description: String = "")
+    suspend fun updateCollection(collectionId: String, name: String, description: String = "")
+    suspend fun deleteCollection(collectionId: String)
+    suspend fun setBookCollections(bookId: String, collectionIds: Set<String>)
     suspend fun deleteBook(bookId: String)
     suspend fun setPrimaryEdition(bookId: String, editionId: String)
     suspend fun refresh()

@@ -56,20 +56,26 @@ import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.isValidIsbn
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.LibraryBook
+import org.example.project.core.model.BookCollection
 import org.example.project.core.model.formatLoanDate
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.ReadingStatus
 
-private enum class CatalogSection { ALL, WISHLIST, READING, LOANS }
+private enum class CatalogSection { ALL, WISHLIST, READING, LOANS, SERIES, COLLECTIONS }
 private enum class CatalogSort { TITLE, AUTHOR, COPIES }
 @Composable
 fun LibraryScreen(
     books: List<LibraryBook>,
+    collections: List<BookCollection>,
     openBookId: String?,
     onOpenBook: (String) -> Unit,
     onBack: () -> Unit,
     onMakeCoverPrimary: (String, String) -> Unit,
     onUpdateTracking: (String, BookTracking) -> Unit,
+    onAddCollection: (String, String) -> Unit,
+    onUpdateCollection: (String, String, String) -> Unit,
+    onDeleteCollection: (String) -> Unit,
+    onSetBookCollections: (String, Set<String>) -> Unit,
     onLendCopy: (String, String, String, Int?, String) -> Unit,
     onReturnLoan: (String, String) -> Unit,
     onAddBook: (BookFormData) -> Unit,
@@ -92,6 +98,15 @@ fun LibraryScreen(
             if (currentBook != null) {
                 BookDetails(
                     book = currentBook,
+                    collections = collections,
+                    relatedBooks = books.filter {
+                        it.id != currentBook.id &&
+                            !it.seriesName.isNullOrBlank() &&
+                            it.seriesName.equals(currentBook.seriesName, ignoreCase = true)
+                    }.sortedWith(compareBy<LibraryBook> { it.seriesOrder ?: Int.MAX_VALUE }
+                        .thenBy { it.title.lowercase() }),
+                    onOpenRelatedBook = onOpenBook,
+                    onChangeBookCollections = { ids -> onSetBookCollections(currentBook.id, ids) },
                     desktop = desktop,
                     onBack = onBack,
                     onMakePrimary = { onMakeCoverPrimary(currentBook.id, it) },
@@ -112,6 +127,10 @@ fun LibraryScreen(
             } else {
                 LibraryOverview(
                     books = books,
+                    collections = collections,
+                    onAddCollection = onAddCollection,
+                    onUpdateCollection = onUpdateCollection,
+                    onDeleteCollection = onDeleteCollection,
                     desktop = desktop,
                     section = section,
                     onSection = { section = it },
@@ -139,6 +158,8 @@ private fun LibrarySidebar(
             CatalogSection.WISHLIST to "☆  Lista życzeń",
             CatalogSection.READING to "◷  Aktualnie czytam",
             CatalogSection.LOANS to "⇄  Wypożyczenia",
+            CatalogSection.SERIES to "▤  Serie książkowe",
+            CatalogSection.COLLECTIONS to "▥  Kolekcje i półki",
         ).forEach { (value, label) ->
             Text(
                 label,
@@ -151,16 +172,19 @@ private fun LibrarySidebar(
             Spacer(Modifier.height(8.dp))
         }
         Spacer(Modifier.height(14.dp))
-        Text("Serie i kolekcje · w planach", color = LibraryColors.Muted, fontSize = 12.sp)
         Spacer(Modifier.height(14.dp))
         Spacer(Modifier.weight(1f))
-        Text("M2 • czytanie i życzenia", color = LibraryColors.Muted, fontSize = 11.sp)
+        Text("M4 • serie i kolekcje", color = LibraryColors.Muted, fontSize = 11.sp)
     }
 }
 
 @Composable
 private fun LibraryOverview(
     books: List<LibraryBook>,
+    collections: List<BookCollection>,
+    onAddCollection: (String, String) -> Unit,
+    onUpdateCollection: (String, String, String) -> Unit,
+    onDeleteCollection: (String) -> Unit,
     desktop: Boolean,
     section: CatalogSection,
     onSection: (CatalogSection) -> Unit,
@@ -169,6 +193,10 @@ private fun LibraryOverview(
     modifier: Modifier = Modifier,
 ) {
     var sort by remember { mutableStateOf(CatalogSort.TITLE) }
+    var chosenSeries by remember { mutableStateOf<String?>(null) }
+    var chosenCollectionId by remember { mutableStateOf<String?>(null) }
+    val seriesNames = books.mapNotNull { it.seriesName?.trim()?.takeIf(String::isNotEmpty) }
+        .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
     var search by remember { mutableStateOf("") }
     var addingBook by remember { mutableStateOf(false) }
     if (addingBook) {
@@ -188,6 +216,11 @@ private fun LibraryOverview(
             CatalogSection.WISHLIST -> book.tracking.isWishlisted
             CatalogSection.READING -> book.tracking.readingStatus == ReadingStatus.READING
             CatalogSection.LOANS -> book.activeLoans.isNotEmpty()
+            CatalogSection.SERIES -> !book.seriesName.isNullOrBlank() &&
+                (chosenSeries == null || book.seriesName.equals(chosenSeries, ignoreCase = true))
+            CatalogSection.COLLECTIONS -> if (chosenCollectionId == null) {
+                book.collectionIds.isNotEmpty()
+            } else chosenCollectionId in book.collectionIds
         }
         val q = search.trim()
         val matchesText = q.isEmpty() ||
@@ -200,10 +233,15 @@ private fun LibraryOverview(
             }
         matchesSection && matchesText
     }.let { found ->
-        when (sort) {
-            CatalogSort.TITLE -> found.sortedBy { it.title.lowercase() }
-            CatalogSort.AUTHOR -> found.sortedBy { it.authors.firstOrNull()?.lowercase().orEmpty() }
-            CatalogSort.COPIES -> found.sortedWith(
+        when {
+            section == CatalogSection.SERIES -> found.sortedWith(
+                compareBy<LibraryBook> { it.seriesName?.lowercase().orEmpty() }
+                    .thenBy { it.seriesOrder ?: Int.MAX_VALUE }
+                    .thenBy { it.title.lowercase() }
+            )
+            sort == CatalogSort.TITLE -> found.sortedBy { it.title.lowercase() }
+            sort == CatalogSort.AUTHOR -> found.sortedBy { it.authors.firstOrNull()?.lowercase().orEmpty() }
+            else -> found.sortedWith(
                 compareByDescending<LibraryBook> { it.ownedCopyCount }.thenBy { it.title.lowercase() }
             )
         }
@@ -216,6 +254,8 @@ private fun LibraryOverview(
                 CatalogSection.WISHLIST -> "Lista życzeń"
                 CatalogSection.READING -> "Aktualnie czytam"
                 CatalogSection.LOANS -> "Aktywne wypożyczenia"
+                CatalogSection.SERIES -> "Serie książkowe"
+                CatalogSection.COLLECTIONS -> "Moje kolekcje"
             },
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.SemiBold,
@@ -247,9 +287,47 @@ private fun LibraryOverview(
                     CatalogSection.WISHLIST to "Życzenia",
                     CatalogSection.READING to "Czytam",
                     CatalogSection.LOANS to "Pożyczone",
+                    CatalogSection.SERIES to "Serie",
+                    CatalogSection.COLLECTIONS to "Półki",
                 ).forEach { (value, label) ->
                     FilterChip(selected = section == value, onClick = { onSection(value) },
                         label = { Text(label) })
+                }
+            }
+        }
+        if (section == CatalogSection.COLLECTIONS) {
+            Spacer(Modifier.height(12.dp))
+            CollectionsManager(
+                collections = collections,
+                books = books,
+                onAdd = onAddCollection,
+                onUpdate = onUpdateCollection,
+                onDelete = onDeleteCollection,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = chosenCollectionId == null,
+                    onClick = { chosenCollectionId = null }, label = { Text("Wszystkie półki") })
+                collections.forEach { shelf ->
+                    FilterChip(selected = chosenCollectionId == shelf.id,
+                        onClick = { chosenCollectionId = shelf.id }, label = { Text(shelf.name) })
+                }
+            }
+        }
+        if (section == CatalogSection.SERIES) {
+            Spacer(Modifier.height(12.dp))
+            Text("Wybierz serię; książki są ułożone według numerów tomów.",
+                color = LibraryColors.Muted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = chosenSeries == null,
+                    onClick = { chosenSeries = null }, label = { Text("Wszystkie serie") })
+                seriesNames.forEach { name ->
+                    FilterChip(
+                        selected = chosenSeries.equals(name, ignoreCase = true),
+                        onClick = { chosenSeries = name }, label = { Text(name) },
+                    )
                 }
             }
         }
@@ -345,6 +423,13 @@ private fun LibraryBookCard(book: LibraryBook, onClick: () -> Unit) {
             color = LibraryColors.Muted,
             fontSize = 11.sp,
         )
+        if (!book.seriesName.isNullOrBlank()) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                book.seriesName + (book.seriesOrder?.let { " • Tom $it" } ?: ""),
+                color = LibraryColors.Brass, fontSize = 11.sp,
+            )
+        }
         if (book.activeLoans.isNotEmpty()) {
             Spacer(Modifier.height(5.dp))
             Text(
@@ -387,6 +472,10 @@ private fun LibraryBookCard(book: LibraryBook, onClick: () -> Unit) {
 @Composable
 private fun BookDetails(
     book: LibraryBook,
+    collections: List<BookCollection>,
+    relatedBooks: List<LibraryBook>,
+    onOpenRelatedBook: (String) -> Unit,
+    onChangeBookCollections: (Set<String>) -> Unit,
     desktop: Boolean,
     onBack: () -> Unit,
     onMakePrimary: (String) -> Unit,
@@ -426,6 +515,7 @@ private fun BookDetails(
                 author = book.authors.joinToString("; "),
                 description = book.description,
                 seriesName = book.seriesName.orEmpty(),
+                seriesOrder = book.seriesOrder,
                 publisher = book.primaryEdition?.publisher.orEmpty(),
                 isbn = book.primaryEdition?.isbn13.orEmpty(),
                 publicationYear = book.primaryEdition?.publicationYear,
@@ -528,6 +618,22 @@ private fun BookDetails(
             }
         }
 
+        Spacer(Modifier.height(26.dp))
+        BookCollectionsEditor(book, collections, onChange = onChangeBookCollections)
+        if (!book.seriesName.isNullOrBlank()) {
+            Spacer(Modifier.height(18.dp))
+            Text("Seria: " + book.seriesName, color = LibraryColors.Paper,
+                style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Numer tego tomu: " + (book.seriesOrder?.toString() ?: "nieokreślony"),
+                color = LibraryColors.Muted, fontSize = 12.sp,
+            )
+            relatedBooks.forEach { related ->
+                OutlinedButton(onClick = { onOpenRelatedBook(related.id) }) {
+                    Text((related.seriesOrder?.let { "Tom $it — " } ?: "") + related.title)
+                }
+            }
+        }
         Spacer(Modifier.height(26.dp))
         ReadingTracker(book.tracking, onUpdateTracking)
         Spacer(Modifier.height(24.dp))
@@ -644,7 +750,11 @@ private fun BookInformation(book: LibraryBook, preview: BookEdition?, modifier: 
         Text("Posiadane egzemplarze: " + book.ownedCopyCount, color = LibraryColors.Brass)
         Text("Liczba wydań: " + book.editions.size, color = LibraryColors.Muted, fontSize = 12.sp)
         if (book.seriesName != null) {
-            Text("Seria: " + book.seriesName, color = LibraryColors.Muted, fontSize = 12.sp)
+            Text(
+                "Seria: " + book.seriesName +
+                    (book.seriesOrder?.let { " (tom $it)" } ?: ""),
+                color = LibraryColors.Muted, fontSize = 12.sp,
+            )
         }
         if (preview != null) {
             Text("Wydawnictwo: " + (preview.publisher ?: "brak"), color = LibraryColors.Muted, fontSize = 12.sp)
@@ -736,6 +846,7 @@ private fun BookEditorDialog(
     var author by remember(initial) { mutableStateOf(initial?.author.orEmpty()) }
     var description by remember(initial) { mutableStateOf(initial?.description.orEmpty()) }
     var seriesName by remember(initial) { mutableStateOf(initial?.seriesName.orEmpty()) }
+    var seriesOrder by remember(initial) { mutableStateOf(initial?.seriesOrder?.toString().orEmpty()) }
     var publisher by remember(initial) { mutableStateOf(initial?.publisher.orEmpty()) }
     var isbn by remember(initial) { mutableStateOf(initial?.isbn.orEmpty()) }
     var year by remember(initial) { mutableStateOf(initial?.publicationYear?.toString().orEmpty()) }
@@ -744,7 +855,9 @@ private fun BookEditorDialog(
     var wishlistOnly by remember(initial) { mutableStateOf(initial?.wishlistOnly ?: defaultWishlist) }
     val validIsbn = isValidIsbn(isbn)
     val validYear = year.isBlank() || (year.toIntOrNull()?.let { it in 1450..2100 } == true)
-    val valid = title.isNotBlank() && validIsbn && validYear
+    val validSeries = seriesOrder.isBlank() ||
+        (seriesName.isNotBlank() && seriesOrder.toIntOrNull()?.let { it in 0..10000 } == true)
+    val valid = title.isNotBlank() && validIsbn && validYear && validSeries
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -776,6 +889,15 @@ private fun BookEditorDialog(
                     value = seriesName, onValueChange = { seriesName = it },
                     label = { Text("Seria (opcjonalnie)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = seriesOrder, onValueChange = { seriesOrder = it },
+                    label = { Text("Numer tomu w serii (opcjonalnie)") },
+                    singleLine = true, isError = !validSeries,
+                    supportingText = {
+                        if (!validSeries) Text("Wpisz nazwę serii i numer tomu od 0 do 10000.")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = description, onValueChange = { description = it },
@@ -841,6 +963,7 @@ private fun BookEditorDialog(
                             author = author.trim(),
                             description = description.trim(),
                             seriesName = seriesName.trim(),
+                            seriesOrder = seriesOrder.toIntOrNull(),
                             publisher = publisher.trim(),
                             isbn = isbn.trim(),
                             publicationYear = year.toIntOrNull(),
