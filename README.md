@@ -1,34 +1,30 @@
 # Biblioteka
 
-Prywatny katalog książek na Android i Windows w Kotlin / Compose Multiplatform.
+Prywatny katalog książek na Android i Windows (Kotlin / Compose Multiplatform).
 Motyw Atrament i mosiądz; offline-first SQLite.
 
-## M5.4 — synchronizacja zmian, usunięć i konflikty
-- Katalog książek, wydania, zdjęcia okładek, egzemplarze, wypożyczenia,
-  serie, kolekcje, lista życzeń i postęp czytania.
-- ISBN przez Open Library i skaner na Androidzie.
-- LAN Android ↔ Windows przez Wi-Fi/Ethernet, bez Supabase i konta.
-- Wykrywanie komputera w LAN, QR i ręczne połączenie kodem sesji.
-- Dwukierunkowe dodawanie i aktualizowanie książek, transfer okładek.
-- **Trwałe znaczniki usunięć** bez wskrzeszania usuniętych książek.
-- **Ręczne rozwiązywanie konfliktów** z wyborem lokalnej/zdalnej wersji
-  i potwierdzeniem operacji; wybór lokalnej jest warunkowo wysyłany.
-- Migracje SQLite do v6 bez wymazywania dotychczasowej biblioteki.
+## Etap M5.5 — trwałe parowanie LAN
+- Katalog książek, ISBN, serie, kolekcje, okładki, wypożyczenia i postęp czytania.
+- Lokalna synchronizacja Android ⇄ Windows przez Wi-Fi/Ethernet, bez Supabase.
+- Dodawanie, edycje i usunięcia książek, transmisja okładek oraz konflikty.
+- Wykrywanie komputera i kod QR do **pierwszego sparowania**.
+- Następne połączenia przez **zapamiętany klucz konkretnego telefonu**.
+- Zapisane komputery na Androidzie; lista telefonów i cofanie dostępu Windows.
+- Klucze chronione na Windows przez DPAPI, a na Androidzie przez Keystore.
+- Możliwość skorzystania z połączenia jednorazowego bez trwałego parowania.
 
-Nie synchronizuje jeszcze zmian nazw istniejących półek. Trwałe parowanie
-bez kodu QR planowane osobno. Bluetooth nie jest planowany.
+Bez automatycznej synchronizacji w tle: komputer musi uruchomić serwer LAN.
+Bluetooth pomijamy. Nie ma jeszcze synchronizacji edycji istniejących półek.
 
-Dokumentacja:
-- docs/M5_4_KONFLIKTY_USUNIECIA.md
-- docs/M5_3_SYNC_ZMIAN_I_OKLADEK.md
-- docs/M5_2_WYKRYWANIE_QR.md
+Dokumentacja: docs/M5_5_TRWALE_PAROWANIE.md
+Poprzednie etapy: docs/M5_4_KONFLIKTY_USUNIECIA.md
 
-Windows (JDK 21 i Android SDK):
+Windows:
 
     git checkout main
     git pull origin main
     .\gradlew.bat :desktopApp:run
 
-Android debug APK:
+Android:
 
     .\gradlew.bat :androidApp:assembleDebug

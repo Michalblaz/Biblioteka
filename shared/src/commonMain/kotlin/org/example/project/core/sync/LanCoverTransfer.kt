@@ -20,6 +20,7 @@ suspend fun synchronizeLanCovers(
     secret: String,
     originallyLocal: List<LibraryBook>,
     afterMerge: List<LibraryBook>,
+    peerId: String? = null,
 ): LanCoverTransferResult {
     val sourceRefs = originallyLocal.flatMap { book ->
         book.editions.mapNotNull { it.coverUrl }
@@ -36,7 +37,7 @@ suspend fun synchronizeLanCovers(
         try {
             val response = decodeLanMediaPacket(
                 requestLanMediaExchange(ip, secret,
-                    encodeLanMediaPacket(LanMediaPacket("put", ref, data)))
+                    encodeLanMediaPacket(LanMediaPacket("put", ref, data)), peerId)
             )
             if (response.action == "ok" && response.reference == ref) uploaded++
             else failed++
@@ -51,7 +52,7 @@ suspend fun synchronizeLanCovers(
         try {
             val response = decodeLanMediaPacket(
                 requestLanMediaExchange(ip, secret,
-                    encodeLanMediaPacket(LanMediaPacket("get", ref)))
+                    encodeLanMediaPacket(LanMediaPacket("get", ref)), peerId)
             )
             if (response.action == "ok" && response.reference == ref &&
                 response.bytes != null) {

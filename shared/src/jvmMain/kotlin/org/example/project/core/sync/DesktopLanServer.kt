@@ -24,6 +24,8 @@ actual fun createLanServer(repository: LibraryRepository): LocalLanServer? =
 
 private class DesktopLanServer(private val repository: LibraryRepository) : LocalLanServer {
     override val secret: String = newLanSecret()
+    private val hostId: String = getOrCreateLanHostId()
+    private val seenPairRequests = mutableSetOf<String>()
     override val addresses: List<String> = buildList {
         val interfaces = NetworkInterface.getNetworkInterfaces()
         while (interfaces != null && interfaces.hasMoreElements()) {
@@ -54,6 +56,7 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
         created.executor = pool
         created.createContext("/sync") { exchange -> handle(exchange) }
         created.createContext("/media") { exchange -> handleMedia(exchange) }
+        created.createContext("/pair") { exchange -> handlePair(exchange) }
         try {
             created.start()
             server = created
@@ -87,7 +90,7 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
             discoveryThread = Thread({
                 val label = (System.getenv("COMPUTERNAME") ?: "Biblioteka Windows")
                     .take(48).replace('|', ' ')
-                val answer = (LAN_DISCOVERY_REPLY + "|" + label).encodeToByteArray()
+                val answer = (LAN_DISCOVERY_REPLY + "|" + label + "|" + hostId).encodeToByteArray()
                 while (!socket.isClosed && !Thread.currentThread().isInterrupted) {
                     val buf = ByteArray(256)
                     val packet = DatagramPacket(buf, buf.size)
@@ -115,6 +118,64 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
         }
     }
 
+    private fun keyFor(exchange: HttpExchange): String? {
+        val peerId = exchange.requestHeaders.getFirst("X-Biblioteka-Peer")
+            ?: return secret
+        if (!isLanSecret(peerId)) return null
+        return knownLanPeers(true).firstOrNull { it.id == peerId }?.secret
+    }
+
+    /** The first QR session is the explicit user's authorization to trust a phone. */
+    private fun handlePair(exchange: HttpExchange) {
+        try {
+            if (exchange.requestMethod != "POST" ||
+                exchange.requestURI.path != "/pair" ||
+                !isPrivateLanAddress(exchange.remoteAddress.address.hostAddress)) {
+                reply(exchange, 403, "Niedozwolone połączenie")
+                return
+            }
+            val encrypted = exchange.requestBody.use { it.readLimited(3000) }.decodeToString()
+            val plain = try {
+                decryptLanPayload(encrypted, secret)
+            } catch (_: Exception) {
+                reply(exchange, 401, "Kod QR nieprawidłowy")
+                return
+            }
+            val request = decodeLanPairRequest(plain)
+            val inserted = synchronized(seenPairRequests) {
+                if (request.id in seenPairRequests) false
+                else {
+                    seenPairRequests.add(request.id)
+                    true
+                }
+            }
+            if (!inserted) {
+                reply(exchange, 409, "Parowanie zostało już wykorzystane")
+                return
+            }
+            val saved = loadTrustedLanState()
+            require(saved.peers.size < 24 && saved.peers.none { it.id == request.id }) {
+                "Limit urządzeń lub powtórzony identyfikator"
+            }
+            val device = TrustedLanPeer(
+                id = request.id,
+                hostId = hostId,
+                name = request.name,
+                ip = exchange.remoteAddress.address.hostAddress,
+                secret = request.secret,
+                isHostSide = true,
+            )
+            saveTrustedLanState(saved.copy(peers = saved.peers + device))
+            val ack = encodeLanPairAcknowledgement(request.id, hostId,
+                (System.getenv("COMPUTERNAME") ?: "Biblioteka Windows").take(70))
+            reply(exchange, 200, encryptLanPayload(ack, secret))
+        } catch (_: Exception) {
+            reply(exchange, 400, "Nie można zapisać sparowanego urządzenia")
+        } finally {
+            exchange.close()
+        }
+    }
+
     private fun handle(exchange: HttpExchange) {
         try {
             if (exchange.requestMethod != "POST" ||
@@ -124,9 +185,14 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
                 reply(exchange, 403, "Niedozwolone połączenie")
                 return
             }
+            val key = keyFor(exchange)
+            if (key == null) {
+                reply(exchange, 401, "Urządzenie nie jest już zaufane")
+                return
+            }
             val encoded = exchange.requestBody.use { it.readLimited(5_000_000) }.decodeToString()
             val plain = try {
-                decryptLanPayload(encoded, secret)
+                decryptLanPayload(encoded, key)
             } catch (_: Exception) {
                 reply(exchange, 401, "Nieprawidłowy kod")
                 return
@@ -137,7 +203,7 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
                 runBlocking { repository.exportSyncSnapshot() },
                 imported,
             )
-            val response = encryptLanPayload(outgoing, secret)
+            val response = encryptLanPayload(outgoing, key)
             reply(exchange, 200, response)
         } catch (_: Exception) {
             reply(exchange, 400, "Nie udało się odczytać danych synchronizacji")
@@ -155,11 +221,16 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
                 reply(exchange, 403, "Niedozwolone połączenie")
                 return
             }
+            val key = keyFor(exchange)
+            if (key == null) {
+                reply(exchange, 401, "Urządzenie nie jest już zaufane")
+                return
+            }
             val encrypted = exchange.requestBody.use {
                 it.readLimited(LAN_MEDIA_PACKET_LIMIT)
             }.decodeToString()
             val plain = try {
-                decryptLanPayload(encrypted, secret)
+                decryptLanPayload(encrypted, key)
             } catch (_: Exception) {
                 reply(exchange, 401, "Nieprawidłowy kod")
                 return
@@ -186,7 +257,7 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
                 }
                 else -> error("Nieprawidłowa operacja")
             }
-            reply(exchange, 200, encryptLanPayload(encodeLanMediaPacket(response), secret))
+            reply(exchange, 200, encryptLanPayload(encodeLanMediaPacket(response), key))
         } catch (_: Exception) {
             reply(exchange, 400, "Błąd odczytu lub zapisu okładki")
         } finally {

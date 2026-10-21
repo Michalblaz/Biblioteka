@@ -42,6 +42,11 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
     var discovered by remember { mutableStateOf<List<DiscoveredLanHost>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var secret by remember { mutableStateOf("") }
+    var trustedClients by remember { mutableStateOf(knownLanPeers(false)) }
+    var trustedPhones by remember { mutableStateOf(knownLanPeers(true)) }
+    var selectedPeerId by remember { mutableStateOf<String?>(null) }
+    val chosenPeer = trustedClients.firstOrNull { it.id == selectedPeerId }
+    var pairingBusy by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val conflicts by repository.syncConflicts.collectAsState()
@@ -51,7 +56,8 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
             if (parsed != null) {
                 remoteIp = parsed.ip
                 secret = parsed.secret
-                message = "Kod QR odczytany. Możesz uruchomić synchronizację."
+                selectedPeerId = null
+                message = "Kod QR odczytany. Możesz uruchomić synchronizację lub trwale sparować urządzenia."
             } else {
                 message = "Niepoprawny kod QR."
             }
@@ -94,6 +100,7 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                             } else {
                                 host.start()
                                 hosting = true
+                                trustedPhones = knownLanPeers(true)
                                 message = "Komputer jest gotowy na połączenie telefonu."
                             }
                         } catch (e: Exception) {
@@ -133,15 +140,63 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                             LanPairingQrCode(qrIp, host.secret)
                         }
                         Text(
-                            "Kod QR zawiera tajny klucz tej sesji. Nie pokazuj go nieznajomym. " +
-                                "Zamknięcie okna wyłącza serwer.",
+                            "Kod QR pozwala jednorazowo nadać telefonowi dostęp. " +
+                                "Nie pokazuj go nieznajomym. Zamknięcie okna wyłącza serwer.",
                             fontSize = 11.sp,
                         )
+                        Text("Sparowane telefony", style = MaterialTheme.typography.titleSmall)
+                        OutlinedButton(onClick = { trustedPhones = knownLanPeers(true) }) {
+                            Text("Odśwież listę telefonów")
+                        }
+                        if (trustedPhones.isEmpty()) {
+                            Text("Brak zapisanych telefonów.", fontSize = 12.sp)
+                        }
+                        trustedPhones.forEach { phone ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(phone.name, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                                TextButton(onClick = {
+                                    forgetLanPeer(phone.id)
+                                    trustedPhones = knownLanPeers(true)
+                                    message = "Odebrano dostęp telefonowi: " + phone.name
+                                }) { Text("Odbierz dostęp") }
+                            }
+                        }
                     }
                 }
 
                 Text(if (host == null) "Połącz telefon z komputerem" else "2. Połącz to urządzenie",
                     style = MaterialTheme.typography.titleSmall)
+                if (trustedClients.isNotEmpty()) {
+                    Text("Moje sparowane komputery",
+                        style = MaterialTheme.typography.titleSmall)
+                    trustedClients.forEach { peer ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilterChip(
+                                selected = peer.id == selectedPeerId,
+                                onClick = {
+                                    selectedPeerId = peer.id
+                                    remoteIp = peer.ip
+                                    secret = ""
+                                    message = "Wybrano zapisany komputer. Kod QR nie jest wymagany."
+                                },
+                                label = { Text(peer.name) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = {
+                                forgetLanPeer(peer.id)
+                                trustedClients = knownLanPeers(false)
+                                if (selectedPeerId == peer.id) selectedPeerId = null
+                                message = "Zapomniano komputer: " + peer.name
+                            }) { Text("Zapomnij") }
+                        }
+                    }
+                }
                 if (scanQr != null) {
                     Button(onClick = scanQr) { Text("Skanuj kod QR z komputera") }
                 }
@@ -157,7 +212,13 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                                         "sprawdź zaporę Windows i sieć Wi-Fi."
                                 else "Znaleziono komputerów: " + discovered.size +
                                     ". Wybierz komputer i podaj kod sesji albo zeskanuj QR."
-                                if (discovered.size == 1) remoteIp = discovered.first().ip
+                                if (discovered.size == 1) {
+                                    remoteIp = discovered.first().ip
+                                    selectedPeerId = trustedClients.firstOrNull {
+                                        it.hostId == discovered.first().hostId &&
+                                            it.hostId.isNotBlank()
+                                    }?.id
+                                }
                             } catch (e: Exception) {
                                 message = "Błąd wyszukiwania: " + (e.message ?: "sieć niedostępna")
                             } finally {
@@ -174,7 +235,12 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                         discovered.forEach { candidate ->
                             FilterChip(
                                 selected = remoteIp == candidate.ip,
-                                onClick = { remoteIp = candidate.ip },
+                                onClick = {
+                                    remoteIp = candidate.ip
+                                    selectedPeerId = trustedClients.firstOrNull {
+                                        it.hostId == candidate.hostId && it.hostId.isNotBlank()
+                                    }?.id
+                                },
                                 label = { Text(candidate.name + " · " + candidate.ip) },
                             )
                         }
@@ -185,31 +251,79 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                     label = { Text("Adres IPv4 komputera (np. 192.168.1.12)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = secret, onValueChange = { secret = it.trim() },
-                    label = { Text("Kod z aplikacji na komputerze (32 znaki)") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
+                if (chosenPeer == null) {
+                    OutlinedTextField(
+                        value = secret, onValueChange = { secret = it.trim() },
+                        label = { Text("Kod QR / kod sesji (32 znaki)") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        enabled = !busy && !pairingBusy &&
+                            isPrivateLanAddress(remoteIp.trim()) && isLanSecret(secret),
+                        onClick = {
+                            scope.launch {
+                                pairingBusy = true
+                                try {
+                                    val newPeer = withContext(Dispatchers.IO) {
+                                        pairLanComputer(remoteIp.trim(), secret,
+                                            "Biblioteka Android")
+                                    }
+                                    trustedClients = knownLanPeers(false)
+                                    selectedPeerId = newPeer.id
+                                    secret = ""
+                                    message = "Sparowano z " + newPeer.name +
+                                        ". Następnym razem wybierz ten komputer bez QR."
+                                } catch (e: Exception) {
+                                    message = "Parowanie nie powiodło się: " +
+                                        (e.message ?: "sprawdź kod QR i sieć")
+                                } finally {
+                                    pairingBusy = false
+                                }
+                            }
+                        },
+                    ) { Text(if (pairingBusy) "Parowanie..." else "Zaufaj temu komputerowi na stałe") }
+                } else {
+                    Text(
+                        "Połączenie zaufane: " + chosenPeer.name +
+                            ". Możesz synchronizować bez kodu QR.",
+                        fontSize = 12.sp,
+                    )
+                    TextButton(onClick = {
+                        selectedPeerId = null
+                        secret = ""
+                    }) { Text("Użyj jednorazowego kodu QR") }
+                }
                 Button(
-                    enabled = !busy && isPrivateLanAddress(remoteIp.trim()) && isLanSecret(secret),
+                    enabled = !busy && !pairingBusy &&
+                        isPrivateLanAddress(remoteIp.trim()) &&
+                        (chosenPeer != null || isLanSecret(secret)),
                     onClick = {
                         scope.launch {
                             busy = true
                             message = "Łączenie z komputerem..."
                             try {
                                 val data = repository.exportSyncSnapshot()
+                                val key = chosenPeer?.secret ?: secret
+                                val peerId = chosenPeer?.id
                                 val replyText = withContext(Dispatchers.IO) {
-                                    requestLanExchange(remoteIp.trim(), secret, encodeSyncSnapshot(data))
+                                    requestLanExchange(
+                                        remoteIp.trim(), key, encodeSyncSnapshot(data), peerId
+                                    )
                                 }
                                 val reply = decodeSyncReply(replyText)
                                 val imported = withContext(Dispatchers.IO) {
                                     repository.importMissingFromLan(reply.snapshot)
                                 }
                                 saveLastLanHostIp(remoteIp.trim())
+                                if (chosenPeer != null) {
+                                    updateTrustedLanPeerIp(chosenPeer.id, remoteIp.trim())
+                                    trustedClients = knownLanPeers(false)
+                                }
                                 message = "Wymiana książek zakończona. Przesyłanie okładek..."
                                 val media = withContext(Dispatchers.IO) {
                                     synchronizeLanCovers(
-                                        ip = remoteIp.trim(), secret = secret,
+                                        ip = remoteIp.trim(), secret = key,
+                                        peerId = peerId,
                                         originallyLocal = data.books,
                                         afterMerge = repository.books.value,
                                     )
@@ -253,7 +367,7 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                         "Konflikty można rozstrzygać poniżej, wybierając wersję lokalną " +
                         "albo zdalną. Po zachowaniu lokalnej wersji uruchom synchronizację " +
                         "ponownie, aby druga strona ją otrzymała. " +
-                        "Zmiany nazw półek i trwałe parowanie pozostają w planie. " +
+                        "Zmiany nazw półek pozostają w planie. " +
                         "Nie publikuj portów LAN w internecie.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

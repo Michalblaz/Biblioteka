@@ -56,6 +56,7 @@ kotlin {
         jvmMain.dependencies {
             implementation(libs.sqldelight.sqliteDriver)
             implementation(libs.zxing.core)
+            implementation(libs.jna.platform)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
