@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +36,9 @@ import androidx.compose.ui.unit.sp
 import org.example.project.core.designsystem.LibraryColors
 import org.example.project.core.model.BookBinding
 import org.example.project.core.model.BookEdition
+import org.example.project.core.model.BookFormData
+import org.example.project.core.model.EditionFormData
+import org.example.project.core.model.isValidIsbn
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.LibraryBook
 
@@ -49,9 +53,14 @@ fun LibraryScreen(
     onOpenBook: (String) -> Unit,
     onBack: () -> Unit,
     onMakeCoverPrimary: (String, String) -> Unit,
-    onAddBook: (String, String) -> Unit,
-    onAddEdition: (String, String, String) -> Unit,
+    onAddBook: (BookFormData) -> Unit,
+    onUpdateBook: (String, BookFormData) -> Unit,
+    onDeleteBook: (String) -> Unit,
+    onAddEdition: (String, EditionFormData) -> Unit,
+    onUpdateEdition: (String, String, EditionFormData) -> Unit,
+    onDeleteEdition: (String, String) -> Unit,
     onAddCopy: (String, String) -> Unit,
+    onDeleteCopy: (String, String) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Ink)) {
         val desktop = maxWidth >= 780.dp
@@ -66,8 +75,13 @@ fun LibraryScreen(
                     desktop = desktop,
                     onBack = onBack,
                     onMakePrimary = { onMakeCoverPrimary(currentBook.id, it) },
-                    onAddEdition = { publisher, isbn -> onAddEdition(currentBook.id, publisher, isbn) },
+                    onUpdateBook = { changes -> onUpdateBook(currentBook.id, changes) },
+                    onDeleteBook = { onDeleteBook(currentBook.id); onBack() },
+                    onAddEdition = { changes -> onAddEdition(currentBook.id, changes) },
+                    onUpdateEdition = { editionId, changes -> onUpdateEdition(currentBook.id, editionId, changes) },
+                    onDeleteEdition = { editionId -> onDeleteEdition(currentBook.id, editionId) },
                     onAddCopy = { editionId -> onAddCopy(currentBook.id, editionId) },
+                    onDeleteCopy = { copyId -> onDeleteCopy(currentBook.id, copyId) },
                     modifier = Modifier.weight(1f),
                 )
             } else {
@@ -116,16 +130,17 @@ private fun LibraryOverview(
     books: List<LibraryBook>,
     desktop: Boolean,
     onOpenBook: (String) -> Unit,
-    onAddBook: (String, String) -> Unit,
+    onAddBook: (BookFormData) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var search by remember { mutableStateOf("") }
     var addingBook by remember { mutableStateOf(false) }
     if (addingBook) {
-        AddBookDialog(
+        BookEditorDialog(
+            initial = null,
             onDismiss = { addingBook = false },
-            onSave = { title, author ->
-                onAddBook(title, author)
+            onSave = {
+                onAddBook(it)
                 addingBook = false
             },
         )
@@ -135,7 +150,10 @@ private fun LibraryOverview(
         q.isEmpty() ||
             book.title.contains(q, ignoreCase = true) ||
             book.authors.any { it.contains(q, ignoreCase = true) } ||
-            book.editions.any { it.isbn13?.contains(q) == true }
+            book.editions.any { edition ->
+                edition.isbn13?.contains(q, ignoreCase = true) == true ||
+                    edition.publisher?.contains(q, ignoreCase = true) == true
+            }
     }
 
     Column(modifier.fillMaxSize().padding(if (desktop) 28.dp else 16.dp)) {
@@ -165,7 +183,7 @@ private fun LibraryOverview(
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
-            label = { Text("Szukaj po tytule, autorze lub ISBN") },
+            label = { Text("Szukaj po tytule, autorze, ISBN lub wydawnictwie") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
