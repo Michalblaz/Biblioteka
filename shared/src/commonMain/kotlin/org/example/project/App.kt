@@ -18,7 +18,9 @@ import org.example.project.core.database.newRecordId
 import org.example.project.core.designsystem.BibliotekaTheme
 import org.example.project.core.model.BookCopy
 import org.example.project.core.model.BookEdition
+import org.example.project.core.model.BookFormData
 import org.example.project.core.model.CoverStyle
+import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.LibraryBook
 import org.example.project.feature.library.LibraryScreen
 
@@ -48,28 +50,46 @@ fun App(repository: LibraryRepository) {
             onMakeCoverPrimary = { bookId, editionId ->
                 save { repository.setPrimaryEdition(bookId, editionId) }
             },
-            onAddBook = { title, author ->
-                val id = newRecordId()
+            onAddBook = { form ->
+                val bookId = newRecordId()
                 val editionId = newRecordId()
                 val book = LibraryBook(
-                    id = id,
-                    title = title,
-                    authors = listOfNotNull(author.takeIf { it.isNotBlank() }),
-                    editions = listOf(BookEdition(id = editionId)),
+                    id = bookId,
+                    title = form.title,
+                    authors = form.authors(),
+                    description = form.description,
+                    seriesName = form.seriesName.ifBlank { null },
+                    editions = listOf(
+                        BookEdition(
+                            id = editionId,
+                            publisher = form.publisher.ifBlank { null },
+                            isbn13 = form.isbn.ifBlank { null },
+                            publicationYear = form.publicationYear,
+                            binding = form.binding,
+                        ),
+                    ),
                     copies = listOf(BookCopy(id = newRecordId(), editionId = editionId)),
                     primaryEditionId = editionId,
                 )
                 save { repository.saveBook(book) }
             },
-            onAddEdition = { bookId, publisher, isbn ->
+            onUpdateBook = { bookId, form ->
+                save { repository.updateBookWithPrimaryEdition(bookId, form) }
+            },
+            onDeleteBook = { bookId ->
+                save { repository.deleteBook(bookId) }
+            },
+            onAddEdition = { bookId, form ->
                 val book = books.firstOrNull { it.id == bookId }
                 if (book != null) {
                     val editionId = newRecordId()
                     val styles = CoverStyle.entries
                     val newEdition = BookEdition(
                         id = editionId,
-                        publisher = publisher.ifBlank { null },
-                        isbn13 = isbn.ifBlank { null },
+                        publisher = form.publisher.ifBlank { null },
+                        isbn13 = form.isbn.ifBlank { null },
+                        publicationYear = form.publicationYear,
+                        binding = form.binding,
                         placeholderStyle = styles[book.editions.size % styles.size],
                     )
                     save {
@@ -81,26 +101,45 @@ fun App(repository: LibraryRepository) {
                     }
                 }
             },
-            onAddCopy = { bookId, editionId ->
-                val book = books.firstOrNull { it.id == bookId }
-                if (book != null && book.editions.any { it.id == editionId }) {
+            onUpdateEdition = { bookId, editionId, form ->
+                val edition = books.firstOrNull { it.id == bookId }
+                    ?.editions?.firstOrNull { it.id == editionId }
+                if (edition != null) {
                     save {
-                        repository.addCopy(
+                        repository.updateEdition(
                             bookId,
-                            BookCopy(id = newRecordId(), editionId = editionId),
+                            edition.copy(
+                                publisher = form.publisher.ifBlank { null },
+                                isbn13 = form.isbn.ifBlank { null },
+                                publicationYear = form.publicationYear,
+                                binding = form.binding,
+                            ),
                         )
                     }
                 }
             },
+            onDeleteEdition = { bookId, editionId ->
+                save { repository.deleteEdition(bookId, editionId) }
+            },
+            onAddCopy = { bookId, editionId ->
+                save {
+                    repository.addCopy(
+                        bookId,
+                        BookCopy(id = newRecordId(), editionId = editionId),
+                    )
+                }
+            },
+            onDeleteCopy = { bookId, copyId ->
+                save { repository.deleteCopy(bookId, copyId) }
+            },
         )
+
         if (error != null) {
             AlertDialog(
                 onDismissRequest = { error = null },
                 title = { Text("Błąd zapisu") },
                 text = { Text(error.orEmpty()) },
-                confirmButton = {
-                    TextButton(onClick = { error = null }) { Text("OK") }
-                },
+                confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
             )
         }
     }

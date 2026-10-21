@@ -1,0 +1,42 @@
+package org.example.project.core.model
+
+/**
+ * Dane formularza książki. Wydawnictwo i ISBN opisują wydanie główne,
+ * a nie wszystkie wydania danego utworu.
+ *
+ * Oddzielny typ formularza zapobiega przypadkowej utracie innych wydań,
+ * egzemplarzy i ich indywidualnych statusów przy edycji.
+ */
+data class BookFormData(
+    val title: String,
+    val author: String,
+    val description: String = "",
+    val seriesName: String = "",
+    val publisher: String = "",
+    val isbn: String = "",
+    val publicationYear: Int? = null,
+    val binding: BookBinding = BookBinding.UNKNOWN,
+) {
+    fun authors(): List<String> =
+        author.split(";").map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun isValid(): Boolean = title.isNotBlank() && isValidIsbn(isbn)
+}
+
+data class EditionFormData(
+    val publisher: String = "",
+    val isbn: String = "",
+    val publicationYear: Int? = null,
+    val binding: BookBinding = BookBinding.UNKNOWN,
+) {
+    fun isValid(): Boolean = isValidIsbn(isbn)
+}
+
+/** Przechowujemy niezmienioną wartość ISBN (10 lub 13 znaków), bez wymuszania cyfry kontrolnej. */
+fun isValidIsbn(value: String): Boolean {
+    if (value.isBlank()) return true
+    val stripped = value.uppercase().filterNot { it == '-' || it.isWhitespace() }
+    return (stripped.length == 13 && stripped.all(Char::isDigit)) ||
+        (stripped.length == 10 && stripped.take(9).all(Char::isDigit) &&
+            (stripped.last().isDigit() || stripped.last() == 'X'))
+}

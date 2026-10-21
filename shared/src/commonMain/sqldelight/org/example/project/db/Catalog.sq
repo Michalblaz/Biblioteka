@@ -77,3 +77,23 @@ DELETE FROM books WHERE id = ?;
 
 setPrimaryEdition:
 UPDATE books SET primary_edition_id = ?, updated_at = ? WHERE id = ?;
+
+
+updateBookMetadata:
+UPDATE books
+SET title = ?, description = ?, series_name = ?, updated_at = ?
+WHERE id = ?;
+
+updateEditionMetadata:
+UPDATE editions
+SET isbn13 = ?, publisher = ?, publication_year = ?, binding = ?, cover_url = ?, placeholder_style = ?
+WHERE id = ? AND book_id = ?;
+
+deleteEditionCopies:
+DELETE FROM copies WHERE edition_id = ?;
+
+deleteEdition:
+DELETE FROM editions WHERE id = ? AND book_id = ?;
+
+deleteCopy:
+DELETE FROM copies WHERE id = ? AND edition_id = ?;
