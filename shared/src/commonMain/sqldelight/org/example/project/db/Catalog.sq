@@ -51,15 +51,8 @@ selectAllCopies:
 SELECT id, edition_id, ownership, location, lent_out FROM copies ORDER BY rowid;
 
 upsertBook:
-INSERT INTO books(id, title, description, series_name, series_order, primary_edition_id, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-title = excluded.title,
-description = excluded.description,
-series_name = excluded.series_name,
-series_order = excluded.series_order,
-primary_edition_id = excluded.primary_edition_id,
-updated_at = excluded.updated_at;
+INSERT OR REPLACE INTO books(id, title, description, series_name, series_order, primary_edition_id, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 insertAuthor:
 INSERT INTO book_authors(book_id, sort_order, author_name) VALUES (?, ?, ?);
