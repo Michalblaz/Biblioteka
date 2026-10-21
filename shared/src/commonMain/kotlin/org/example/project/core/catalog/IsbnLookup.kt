@@ -4,7 +4,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.example.project.core.media.readLibraryImage
 import org.example.project.core.model.isValidIsbn
 
 data class IsbnLookupResult(
