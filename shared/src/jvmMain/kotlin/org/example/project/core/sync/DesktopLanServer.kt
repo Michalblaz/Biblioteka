@@ -134,7 +134,7 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
             val incoming = decodeSyncSnapshot(plain)
             val imported = runBlocking { repository.importMissingFromLan(incoming) }
             val outgoing = encodeSyncReply(
-                SyncSnapshot(repository.books.value, repository.collections.value),
+                runBlocking { repository.exportSyncSnapshot() },
                 imported,
             )
             val response = encryptLanPayload(outgoing, secret)

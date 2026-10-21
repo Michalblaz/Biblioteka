@@ -11,6 +11,8 @@ import org.example.project.core.model.*
 data class SyncSnapshot(
     val books: List<LibraryBook>,
     val collections: List<BookCollection>,
+    val deletions: List<SyncDeletion> = emptyList(),
+    val resolutions: List<SyncResolution> = emptyList(),
 )
 
 data class SyncImportResult(
@@ -19,6 +21,8 @@ data class SyncImportResult(
     val skippedExistingBooks: Int,
     val updatedBooks: Int = 0,
     val conflictingTitles: List<String> = emptyList(),
+    val deletedBooks: Int = 0,
+    val acceptedResolutions: List<String> = emptyList(),
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -34,7 +38,14 @@ private fun JsonObject.arr(key: String) = this[key] as? JsonArray ?: JsonArray(e
 private fun JsonArray.objects(): List<JsonObject> = mapNotNull { it as? JsonObject }
 
 fun encodeSyncSnapshot(snapshot: SyncSnapshot): String = obj(
-    "version" to num(1),
+    "version" to num(2),
+    "deletions" to JsonArray(snapshot.deletions.map { d ->
+        obj("id" to st(d.bookId), "hash" to st(d.expectedHash), "time" to num(d.deletedAt))
+    }),
+    "resolutions" to JsonArray(snapshot.resolutions.map { r ->
+        obj("id" to st(r.bookId), "expected" to st(r.expectedRemoteHash),
+            "chosen" to st(r.chosenLocalHash))
+    }),
     "collections" to JsonArray(snapshot.collections.map { c ->
         obj("id" to st(c.id), "name" to st(c.name),
             "description" to st(c.description), "createdAt" to num(c.createdAtMillis))
@@ -80,7 +91,7 @@ fun decodeSyncSnapshot(source: String): SyncSnapshot {
     require(source.length <= 3_000_000) { "Zbyt duży pakiet synchronizacji" }
     val root = json.parseToJsonElement(source) as? JsonObject
         ?: error("Niepoprawny format synchronizacji")
-    require(root.int("version") == 1) { "Nieobsługiwana wersja protokołu" }
+    require(root.int("version") == 2) { "Urządzenia mają różne wersje synchronizacji. Zaktualizuj obie aplikacje." }
     val shelves = root.arr("collections").objects().map { c ->
         BookCollection(
             id = c.str("id").orEmpty(), name = c.str("name").orEmpty(),
@@ -134,12 +145,30 @@ fun decodeSyncSnapshot(source: String): SyncSnapshot {
             },
         )
     }
-    require(books.size <= 4000 && shelves.size <= 1000) { "Za dużo danych" }
+    val deleted = root.arr("deletions").objects().map { item ->
+        SyncDeletion(
+            bookId = item.str("id").orEmpty(),
+            expectedHash = item.str("hash").orEmpty(),
+            deletedAt = item.long("time") ?: 0,
+        )
+    }
+    val resolutions = root.arr("resolutions").objects().map { item ->
+        SyncResolution(
+            bookId = item.str("id").orEmpty(),
+            expectedRemoteHash = item.str("expected").orEmpty(),
+            chosenLocalHash = item.str("chosen").orEmpty(),
+        )
+    }
+    require(books.size <= 4000 && shelves.size <= 1000 &&
+        deleted.size <= 4000 && resolutions.size <= 4000) { "Za dużo danych" }
+    require(deleted.all { it.bookId.isNotBlank() && it.expectedHash.length == 64 } &&
+        resolutions.all { it.bookId.isNotBlank() && it.expectedRemoteHash.isNotBlank() &&
+            it.chosenLocalHash.isNotBlank() }) { "Niekompletne dane synchronizacji" }
     require(books.all { it.id.isNotBlank() && it.title.isNotBlank() } &&
         shelves.all { it.id.isNotBlank() && it.name.isNotBlank() }) {
         "Niekompletny pakiet synchronizacji"
     }
-    return SyncSnapshot(books, shelves)
+    return SyncSnapshot(books, shelves, deleted, resolutions)
 }
 
 fun encodeSyncReply(snapshot: SyncSnapshot, imported: SyncImportResult): String = obj(
@@ -148,6 +177,8 @@ fun encodeSyncReply(snapshot: SyncSnapshot, imported: SyncImportResult): String 
     "receivedCollections" to num(imported.importedCollections),
     "updatedBooks" to num(imported.updatedBooks),
     "conflicts" to JsonArray(imported.conflictingTitles.map(::JsonPrimitive)),
+    "deletedBooks" to num(imported.deletedBooks),
+    "acceptedResolutions" to JsonArray(imported.acceptedResolutions.map(::JsonPrimitive)),
 ).toString()
 
 data class SyncReply(
@@ -156,6 +187,8 @@ data class SyncReply(
     val serverImportedCollections: Int,
     val serverUpdatedBooks: Int = 0,
     val serverConflicts: List<String> = emptyList(),
+    val serverDeletedBooks: Int = 0,
+    val acceptedResolutions: List<String> = emptyList(),
 )
 
 fun decodeSyncReply(source: String): SyncReply {
@@ -167,6 +200,8 @@ fun decodeSyncReply(source: String): SyncReply {
         serverImportedCollections = root.int("receivedCollections") ?: 0,
         serverUpdatedBooks = root.int("updatedBooks") ?: 0,
         serverConflicts = root.arr("conflicts").mapNotNull { it.jsonPrimitive.contentOrNull },
+        serverDeletedBooks = root.int("deletedBooks") ?: 0,
+        acceptedResolutions = root.arr("acceptedResolutions").mapNotNull { it.jsonPrimitive.contentOrNull },
     )
 }
 

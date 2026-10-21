@@ -1,0 +1,52 @@
+-- Durable deletion markers prevent removed books from being reimported as "new".
+CREATE TABLE sync_deleted_books (
+ book_id TEXT NOT NULL PRIMARY KEY,
+ expected_hash TEXT NOT NULL,
+ deleted_at INTEGER NOT NULL
+);
+
+-- The remote candidate is retained until the user explicitly chooses a side.
+CREATE TABLE sync_conflicts (
+ book_id TEXT NOT NULL PRIMARY KEY,
+ remote_json TEXT,
+ remote_hash TEXT NOT NULL,
+ local_hash TEXT NOT NULL,
+ remote_deleted INTEGER NOT NULL
+);
+
+-- Conditional user-approved overrides: the recipient must still have the
+-- exact state the user reviewed when choosing the local version.
+CREATE TABLE sync_resolutions (
+ book_id TEXT NOT NULL PRIMARY KEY,
+ expected_remote_hash TEXT NOT NULL,
+ chosen_local_hash TEXT NOT NULL
+);
+
+selectDeletedBooks:
+SELECT book_id, expected_hash, deleted_at FROM sync_deleted_books;
+
+upsertDeletedBook:
+INSERT OR REPLACE INTO sync_deleted_books(book_id,expected_hash,deleted_at) VALUES (?, ?, ?);
+
+deleteDeletedBook:
+DELETE FROM sync_deleted_books WHERE book_id = ?;
+
+selectSyncConflicts:
+SELECT book_id, remote_json, remote_hash, local_hash, remote_deleted FROM sync_conflicts;
+
+upsertSyncConflict:
+INSERT OR REPLACE INTO sync_conflicts(book_id, remote_json, remote_hash, local_hash, remote_deleted)
+VALUES (?, ?, ?, ?, ?);
+
+deleteSyncConflict:
+DELETE FROM sync_conflicts WHERE book_id = ?;
+
+selectSyncResolutions:
+SELECT book_id, expected_remote_hash, chosen_local_hash FROM sync_resolutions;
+
+upsertSyncResolution:
+INSERT OR REPLACE INTO sync_resolutions(book_id, expected_remote_hash, chosen_local_hash)
+VALUES (?, ?, ?);
+
+deleteSyncResolution:
+DELETE FROM sync_resolutions WHERE book_id = ?;

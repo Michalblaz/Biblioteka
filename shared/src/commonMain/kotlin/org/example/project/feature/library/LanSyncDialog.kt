@@ -14,6 +14,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.Card
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +44,7 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
     var secret by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    val conflicts by repository.syncConflicts.collectAsState()
     val scanQr = rememberLanQrScanner(
         onScanned = { content ->
             val parsed = parseLanPairingCode(content)
@@ -194,7 +197,7 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                             busy = true
                             message = "Łączenie z komputerem..."
                             try {
-                                val data = SyncSnapshot(repository.books.value, repository.collections.value)
+                                val data = repository.exportSyncSnapshot()
                                 val replyText = withContext(Dispatchers.IO) {
                                     requestLanExchange(remoteIp.trim(), secret, encodeSyncSnapshot(data))
                                 }
@@ -216,7 +219,9 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                                     "Windows: +" + reply.serverImportedBooks + " książek, " +
                                     reply.serverUpdatedBooks + " zaktualizowanych. " +
                                     "To urządzenie: +" + imported.importedBooks + " książek, " +
-                                    imported.updatedBooks + " zaktualizowanych. " +
+                                    imported.updatedBooks + " zaktualizowanych, " +
+                                    imported.deletedBooks + " usuniętych. " +
+                                    "Windows: " + reply.serverDeletedBooks + " usuniętych. " +
                                     "Okładki: wysłano " + media.uploaded + ", pobrano " +
                                     media.downloaded + ", nieudane " + media.failed + ". " +
                                     if (conflicts.isEmpty()) "Brak konfliktów."
@@ -235,11 +240,20 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                 if (message.isNotBlank()) {
                     Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
+                if (conflicts.isNotEmpty()) {
+                    LanConflictPanel(
+                        repository = repository,
+                        conflicts = conflicts,
+                        disabled = busy,
+                        onMessage = { message = it },
+                    )
+                }
                 Text(
-                    "Zmiany są stosowane tylko wtedy, gdy druga kopia nie była edytowana " +
-                        "od ostatniej uzgodnionej synchronizacji. Konflikty wymagają ręcznej " +
-                        "decyzji i nie są automatycznie nadpisywane. Usunięcia książek i " +
-                        "zmiany nazw już istniejących półek nie są jeszcze synchronizowane. " +
+                    "Usunięcia książek są synchronizowane przez trwałe znaczniki. " +
+                        "Konflikty można rozstrzygać poniżej, wybierając wersję lokalną " +
+                        "albo zdalną. Po zachowaniu lokalnej wersji uruchom synchronizację " +
+                        "ponownie, aby druga strona ją otrzymała. " +
+                        "Zmiany nazw półek i trwałe parowanie pozostają w planie. " +
                         "Nie publikuj portów LAN w internecie.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
