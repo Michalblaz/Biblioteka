@@ -1,0 +1,88 @@
+-- Biblioteka schema v1: a book may have several editions and copies.
+-- New schema changes should be added as numbered .sqm migrations.
+
+CREATE TABLE book (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    series_name TEXT,
+    primary_edition_id TEXT
+);
+
+CREATE TABLE book_author (
+    book_id TEXT NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (book_id, position)
+);
+
+CREATE TABLE edition (
+    id TEXT NOT NULL PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    isbn13 TEXT,
+    publisher TEXT,
+    publication_year INTEGER,
+    binding TEXT NOT NULL,
+    cover_url TEXT,
+    placeholder_style TEXT NOT NULL
+);
+
+CREATE INDEX edition_by_book ON edition(book_id);
+
+CREATE TABLE book_copy (
+    id TEXT NOT NULL PRIMARY KEY,
+    edition_id TEXT NOT NULL REFERENCES edition(id) ON DELETE CASCADE,
+    ownership TEXT NOT NULL,
+    location TEXT,
+    lent_out INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX copy_by_edition ON book_copy(edition_id);
+
+selectBooks:
+SELECT * FROM book ORDER BY title COLLATE NOCASE, id;
+
+selectBookById:
+SELECT * FROM book WHERE id = ?;
+
+selectAuthorsByBook:
+SELECT name FROM book_author WHERE book_id = ? ORDER BY position;
+
+selectEditionsByBook:
+SELECT * FROM edition WHERE book_id = ? ORDER BY sort_order, id;
+
+selectEditionById:
+SELECT * FROM edition WHERE id = ?;
+
+selectCopiesByBook:
+SELECT book_copy.* FROM book_copy
+JOIN edition ON edition.id = book_copy.edition_id
+WHERE edition.book_id = ?
+ORDER BY book_copy.id;
+
+insertBook:
+INSERT INTO book(id, title, description, series_name, primary_edition_id)
+VALUES (?, ?, ?, ?, ?);
+
+insertAuthor:
+INSERT INTO book_author(book_id, position, name)
+VALUES (?, ?, ?);
+
+insertEdition:
+INSERT INTO edition(id, book_id, sort_order, isbn13, publisher, publication_year, binding, cover_url, placeholder_style)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+insertCopy:
+INSERT INTO book_copy(id, edition_id, ownership, location, lent_out)
+VALUES (?, ?, ?, ?, ?);
+
+updatePrimaryEdition:
+UPDATE book SET primary_edition_id = ? WHERE id = ?;
+
+-- Force invalidation of the book list Flow after any edition/copy-only change.
+touchBook:
+UPDATE book SET title = title WHERE id = ?;
+
+deleteBook:
+DELETE FROM book WHERE id = ?;
