@@ -12,7 +12,7 @@ import java.net.NetworkInterface
 import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 
-actual fun createLanServer(repository: LibraryRepository): LocalLanServer =
+actual fun createLanServer(repository: LibraryRepository): LocalLanServer? =
     DesktopLanServer(repository)
 
 private class DesktopLanServer(private val repository: LibraryRepository) : LocalLanServer {
