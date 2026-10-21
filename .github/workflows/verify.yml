@@ -17,8 +17,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
       - name: Install Android API 37
         run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
       - name: Gradle
