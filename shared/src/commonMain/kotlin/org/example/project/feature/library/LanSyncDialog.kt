@@ -69,8 +69,9 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "Połącz urządzenia przez ten sam router. Nowe książki i półki " +
-                        "zostaną wymienione w obie strony. Istniejące wpisy nie są nadpisywane.",
+                    "Synchronizacja LAN przenosi nowe książki, okładki i zmiany istniejących " +
+                        "książek. Gdy oba urządzenia zmieniły tę samą książkę, " +
+                        "aplikacja zachowa obie lokalne wersje i pokaże konflikt.",
                     fontSize = 12.sp,
                 )
                 if (host != null) {
@@ -198,15 +199,30 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                                     requestLanExchange(remoteIp.trim(), secret, encodeSyncSnapshot(data))
                                 }
                                 val reply = decodeSyncReply(replyText)
-                                saveLastLanHostIp(remoteIp.trim())
                                 val imported = withContext(Dispatchers.IO) {
                                     repository.importMissingFromLan(reply.snapshot)
                                 }
-                                message =
-                                    "Gotowe. Komputer dodał " + reply.serverImportedBooks + " książek " +
-                                    "i " + reply.serverImportedCollections + " półek; to urządzenie dodało " +
-                                    imported.importedBooks + " książek i " + imported.importedCollections +
-                                    " półek. Istniejące rekordy pozostają bez zmian."
+                                saveLastLanHostIp(remoteIp.trim())
+                                message = "Wymiana książek zakończona. Przesyłanie okładek..."
+                                val media = withContext(Dispatchers.IO) {
+                                    synchronizeLanCovers(
+                                        ip = remoteIp.trim(), secret = secret,
+                                        originallyLocal = data.books,
+                                        afterMerge = repository.books.value,
+                                    )
+                                }
+                                val conflicts = (reply.serverConflicts + imported.conflictingTitles).distinct()
+                                message = "Synchronizacja zakończona. " +
+                                    "Windows: +" + reply.serverImportedBooks + " książek, " +
+                                    reply.serverUpdatedBooks + " zaktualizowanych. " +
+                                    "To urządzenie: +" + imported.importedBooks + " książek, " +
+                                    imported.updatedBooks + " zaktualizowanych. " +
+                                    "Okładki: wysłano " + media.uploaded + ", pobrano " +
+                                    media.downloaded + ", nieudane " + media.failed + ". " +
+                                    if (conflicts.isEmpty()) "Brak konfliktów."
+                                    else "Konflikty (" + conflicts.size + "): " +
+                                        conflicts.take(8).joinToString(", ") +
+                                        ". Obie lokalne wersje pozostawiono bez zmian."
                             } catch (e: Exception) {
                                 message = "Nie udało się połączyć: " +
                                     (e.message ?: "Sprawdź adres IP, kod i zaporę Windows")
@@ -215,15 +231,16 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                             }
                         }
                     },
-                ) { Text(if (busy) "Synchronizowanie..." else "Wymień nowe książki i półki") }
+                ) { Text(if (busy) "Synchronizowanie..." else "Synchronizuj książki i okładki") }
                 if (message.isNotBlank()) {
                     Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
                 Text(
-                    "To etap parowania i wykrywania: nadal synchronizujemy tylko nowe " +
-                        "książki i półki. Zmiany istniejących rekordów, ich usunięcia i " +
-                        "lokalne pliki okładek wymagają następnego etapu. " +
-                        "Korzystaj z zaufanej sieci prywatnej.",
+                    "Zmiany są stosowane tylko wtedy, gdy druga kopia nie była edytowana " +
+                        "od ostatniej uzgodnionej synchronizacji. Konflikty wymagają ręcznej " +
+                        "decyzji i nie są automatycznie nadpisywane. Usunięcia książek i " +
+                        "zmiany nazw już istniejących półek nie są jeszcze synchronizowane. " +
+                        "Nie publikuj portów LAN w internecie.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

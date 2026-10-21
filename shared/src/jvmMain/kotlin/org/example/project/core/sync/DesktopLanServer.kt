@@ -4,6 +4,8 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.example.project.core.database.LibraryRepository
+import org.example.project.core.media.readLibraryImage
+import org.example.project.core.media.saveSyncedLibraryImage
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.Inet4Address
@@ -51,6 +53,7 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
         }
         created.executor = pool
         created.createContext("/sync") { exchange -> handle(exchange) }
+        created.createContext("/media") { exchange -> handleMedia(exchange) }
         try {
             created.start()
             server = created
@@ -138,6 +141,54 @@ private class DesktopLanServer(private val repository: LibraryRepository) : Loca
             reply(exchange, 200, response)
         } catch (_: Exception) {
             reply(exchange, 400, "Nie udało się odczytać danych synchronizacji")
+        } finally {
+            exchange.close()
+        }
+    }
+
+    private fun handleMedia(exchange: HttpExchange) {
+        try {
+            if (exchange.requestMethod != "POST" ||
+                exchange.requestURI.path != "/media" ||
+                !isPrivateLanAddress(exchange.remoteAddress.address.hostAddress)
+            ) {
+                reply(exchange, 403, "Niedozwolone połączenie")
+                return
+            }
+            val encrypted = exchange.requestBody.use {
+                it.readLimited(LAN_MEDIA_PACKET_LIMIT)
+            }.decodeToString()
+            val plain = try {
+                decryptLanPayload(encrypted, secret)
+            } catch (_: Exception) {
+                reply(exchange, 401, "Nieprawidłowy kod")
+                return
+            }
+            val request = decodeLanMediaPacket(plain)
+            val knownCover = repository.books.value.any { book ->
+                book.editions.any { it.coverUrl == request.reference }
+            }
+            if (!knownCover) {
+                reply(exchange, 400, "Nieznana okładka")
+                return
+            }
+            val response = when (request.action) {
+                "get" -> {
+                    val bytes = runBlocking { readLibraryImage(request.reference) }
+                    if (bytes != null)
+                        LanMediaPacket("ok", request.reference, bytes)
+                    else LanMediaPacket("missing", request.reference)
+                }
+                "put" -> {
+                    val bytes = request.bytes ?: error("Brak zawartości okładki")
+                    runBlocking { saveSyncedLibraryImage(request.reference, bytes) }
+                    LanMediaPacket("ok", request.reference)
+                }
+                else -> error("Nieprawidłowa operacja")
+            }
+            reply(exchange, 200, encryptLanPayload(encodeLanMediaPacket(response), secret))
+        } catch (_: Exception) {
+            reply(exchange, 400, "Błąd odczytu lub zapisu okładki")
         } finally {
             exchange.close()
         }

@@ -1,0 +1,13 @@
+CREATE TABLE sync_book_baselines (
+ book_id TEXT NOT NULL PRIMARY KEY,
+ content_hash TEXT NOT NULL
+);
+
+selectSyncBaselines:
+SELECT book_id, content_hash FROM sync_book_baselines;
+
+upsertSyncBaseline:
+INSERT OR REPLACE INTO sync_book_baselines (book_id, content_hash) VALUES (?, ?);
+
+deleteSyncBaseline:
+DELETE FROM sync_book_baselines WHERE book_id = ?;
