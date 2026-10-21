@@ -63,7 +63,7 @@ fun decodeTrustedLanState(raw: String): TrustedLanState {
         isLanSecret(it.hostId) && it.name.length in 1..70 &&
         (it.isHostSide || isPrivateLanAddress(it.ip)) })
     require(host.isBlank() || isLanSecret(host))
-    require(peers.map { it.id }.distinct().size == peers.size)
+    require(peers.map { it.id to it.isHostSide }.distinct().size == peers.size)
     return TrustedLanState(host, peers)
 }
 
