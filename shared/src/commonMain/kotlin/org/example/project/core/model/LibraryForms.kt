@@ -18,7 +18,7 @@ data class BookFormData(
     val binding: BookBinding = BookBinding.UNKNOWN,
 ) {
     fun authors(): List<String> =
-        author.split(";").map(String::trim).filter(String::isNotEmpty)
+        author.split(";").map { it.trim() }.filter { it.isNotEmpty() }
 
     fun isValid(): Boolean = title.isNotBlank() && isValidIsbn(isbn)
 }
