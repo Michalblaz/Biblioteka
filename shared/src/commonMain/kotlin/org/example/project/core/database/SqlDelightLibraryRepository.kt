@@ -11,6 +11,7 @@ import org.example.project.core.model.BookEdition
 import org.example.project.core.model.CopyOwnership
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.LibraryBook
+import org.example.project.core.model.BookFormData
 import org.example.project.db.LibraryDatabase
 
 class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryRepository {
@@ -97,6 +98,105 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                     ownership = copy.ownership.name, location = copy.location,
                     lent_out = if (copy.lentOut) 1L else 0L,
                 )
+                queries.setPrimaryEdition(book.primaryEditionId, currentTimeMillis(), bookId)
+            }
+            items.value = readAll()
+        }
+    }
+
+
+    override suspend fun updateBookWithPrimaryEdition(bookId: String, changes: BookFormData) {
+        require(changes.title.isNotBlank()) { "Tytuł nie może być pusty" }
+        lock.withLock {
+            val book = items.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Nie znaleziono książki")
+            database.transaction {
+                queries.updateBookMetadata(
+                    title = changes.title.trim(),
+                    description = changes.description.trim(),
+                    series_name = changes.seriesName.trim().ifBlank { null },
+                    updated_at = currentTimeMillis(),
+                    id = bookId,
+                )
+                queries.deleteAuthorsForBook(bookId)
+                changes.authors().forEachIndexed { index, author ->
+                    queries.insertAuthor(bookId, index.toLong(), author)
+                }
+                val edition = book.primaryEdition
+                if (edition != null) {
+                    queries.updateEditionMetadata(
+                        isbn13 = changes.isbn.trim().ifBlank { null },
+                        publisher = changes.publisher.trim().ifBlank { null },
+                        publication_year = changes.publicationYear?.toLong(),
+                        binding = changes.binding.name,
+                        cover_url = edition.coverUrl,
+                        placeholder_style = edition.placeholderStyle.name,
+                        id = edition.id,
+                        book_id = bookId,
+                    )
+                }
+            }
+            items.value = readAll()
+        }
+    }
+
+    override suspend fun updateEdition(bookId: String, edition: BookEdition) {
+        lock.withLock {
+            val book = items.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Nie znaleziono książki")
+            require(book.editions.any { it.id == edition.id }) {
+                "To wydanie nie należy do wybranej książki"
+            }
+            database.transaction {
+                queries.updateEditionMetadata(
+                    isbn13 = edition.isbn13,
+                    publisher = edition.publisher,
+                    publication_year = edition.publicationYear?.toLong(),
+                    binding = edition.binding.name,
+                    cover_url = edition.coverUrl,
+                    placeholder_style = edition.placeholderStyle.name,
+                    id = edition.id,
+                    book_id = bookId,
+                )
+                queries.setPrimaryEdition(book.primaryEditionId, currentTimeMillis(), bookId)
+            }
+            items.value = readAll()
+        }
+    }
+
+    override suspend fun deleteEdition(bookId: String, editionId: String) {
+        lock.withLock {
+            val book = items.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Nie znaleziono książki")
+            require(book.editions.any { it.id == editionId }) {
+                "To wydanie nie należy do wybranej książki"
+            }
+            val remaining = book.editions.filterNot { it.id == editionId }
+            val newPrimary = if (book.primaryEdition?.id == editionId) {
+                remaining.firstOrNull()?.id
+            } else {
+                book.primaryEditionId
+            }
+            database.transaction {
+                queries.deleteEditionCopies(editionId)
+                queries.deleteEdition(editionId, bookId)
+                queries.setPrimaryEdition(newPrimary, currentTimeMillis(), bookId)
+            }
+            items.value = readAll()
+        }
+    }
+
+    override suspend fun deleteCopy(bookId: String, copyId: String) {
+        lock.withLock {
+            val book = items.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Nie znaleziono książki")
+            val copy = book.copies.firstOrNull { it.id == copyId }
+                ?: throw IllegalArgumentException("Nie znaleziono egzemplarza")
+            require(!copy.lentOut) {
+                "Najpierw zakończ wypożyczenie tego egzemplarza"
+            }
+            database.transaction {
+                queries.deleteCopy(copyId, copy.editionId)
                 queries.setPrimaryEdition(book.primaryEditionId, currentTimeMillis(), bookId)
             }
             items.value = readAll()
