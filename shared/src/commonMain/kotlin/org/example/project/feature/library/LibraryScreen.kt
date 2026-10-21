@@ -56,11 +56,11 @@ import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.isValidIsbn
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.LibraryBook
+import org.example.project.core.model.BookTracking
+import org.example.project.core.model.ReadingStatus
 
-/**
- * M1.2: wspólny, adaptacyjny interfejs na Android i Windows.
- * Na tym etapie nie ma jeszcze logowania, edycji, ani trwałego zapisu.
- */
+private enum class CatalogSection { ALL, WISHLIST, READING }
+private enum class CatalogSort { TITLE, AUTHOR, COPIES }
 @Composable
 fun LibraryScreen(
     books: List<LibraryBook>,
@@ -68,6 +68,7 @@ fun LibraryScreen(
     onOpenBook: (String) -> Unit,
     onBack: () -> Unit,
     onMakeCoverPrimary: (String, String) -> Unit,
+    onUpdateTracking: (String, BookTracking) -> Unit,
     onAddBook: (BookFormData) -> Unit,
     onUpdateBook: (String, BookFormData) -> Unit,
     onDeleteBook: (String) -> Unit,
@@ -77,11 +78,12 @@ fun LibraryScreen(
     onAddCopy: (String, String) -> Unit,
     onDeleteCopy: (String, String) -> Unit,
 ) {
+    var section by remember { mutableStateOf(CatalogSection.ALL) }
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Ink)) {
         val desktop = maxWidth >= 780.dp
         Row(Modifier.fillMaxSize()) {
             if (desktop) {
-                LibrarySidebar()
+                LibrarySidebar(section = section, onSection = { section = it })
             }
             val currentBook = books.firstOrNull { it.id == openBookId }
             if (currentBook != null) {
@@ -90,6 +92,7 @@ fun LibraryScreen(
                     desktop = desktop,
                     onBack = onBack,
                     onMakePrimary = { onMakeCoverPrimary(currentBook.id, it) },
+                    onUpdateTracking = { onUpdateTracking(currentBook.id, it) },
                     onUpdateBook = { changes -> onUpdateBook(currentBook.id, changes) },
                     onDeleteBook = { onDeleteBook(currentBook.id); onBack() },
                     onAddEdition = { changes -> onAddEdition(currentBook.id, changes) },
@@ -103,6 +106,8 @@ fun LibraryScreen(
                 LibraryOverview(
                     books = books,
                     desktop = desktop,
+                    section = section,
+                    onSection = { section = it },
                     onOpenBook = onOpenBook,
                     onAddBook = onAddBook,
                     modifier = Modifier.weight(1f),
@@ -113,30 +118,36 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun LibrarySidebar() {
+private fun LibrarySidebar(
+    section: CatalogSection,
+    onSection: (CatalogSection) -> Unit,
+) {
     Column(
-        Modifier
-            .fillMaxHeight()
-            .width(222.dp)
-            .background(Color(0xFF101617))
-            .padding(22.dp),
+        Modifier.fillMaxHeight().width(222.dp).background(Color(0xFF101617)).padding(22.dp),
     ) {
         Text("▥ Biblioteka", style = MaterialTheme.typography.titleLarge, color = LibraryColors.Brass)
-        Spacer(Modifier.height(36.dp))
-        Text(
-            "▦   Moja biblioteka",
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                .background(LibraryColors.Elevated).padding(13.dp),
-            color = LibraryColors.Paper,
-        )
-        Spacer(Modifier.height(18.dp))
-        Text("Serie", color = LibraryColors.Muted)
+        Spacer(Modifier.height(32.dp))
+        listOf(
+            CatalogSection.ALL to "▦  Moja biblioteka",
+            CatalogSection.WISHLIST to "☆  Lista życzeń",
+            CatalogSection.READING to "◷  Aktualnie czytam",
+        ).forEach { (value, label) ->
+            Text(
+                label,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(if (section == value) LibraryColors.Elevated else Color.Transparent)
+                    .clickable { onSection(value) }.padding(13.dp),
+                color = if (section == value) LibraryColors.Brass else LibraryColors.Paper,
+                fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         Spacer(Modifier.height(14.dp))
-        Text("Lista życzeń", color = LibraryColors.Muted)
+        Text("Serie i kolekcje · w planach", color = LibraryColors.Muted, fontSize = 12.sp)
         Spacer(Modifier.height(14.dp))
-        Text("Wypożyczenia", color = LibraryColors.Muted)
+        Text("Wypożyczenia · w planach", color = LibraryColors.Muted, fontSize = 12.sp)
         Spacer(Modifier.weight(1f))
-        Text("M1.3 • SQLite offline", color = LibraryColors.Muted, fontSize = 11.sp)
+        Text("M2 • czytanie i życzenia", color = LibraryColors.Muted, fontSize = 11.sp)
     }
 }
 
@@ -144,10 +155,13 @@ private fun LibrarySidebar() {
 private fun LibraryOverview(
     books: List<LibraryBook>,
     desktop: Boolean,
+    section: CatalogSection,
+    onSection: (CatalogSection) -> Unit,
     onOpenBook: (String) -> Unit,
     onAddBook: (BookFormData) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var sort by remember { mutableStateOf(CatalogSort.TITLE) }
     var search by remember { mutableStateOf("") }
     var addingBook by remember { mutableStateOf(false) }
     if (addingBook) {
@@ -162,19 +176,38 @@ private fun LibraryOverview(
         )
     }
     val visible = books.filter { book ->
+        val matchesSection = when (section) {
+            CatalogSection.ALL -> true
+            CatalogSection.WISHLIST -> book.tracking.isWishlisted
+            CatalogSection.READING -> book.tracking.readingStatus == ReadingStatus.READING
+        }
         val q = search.trim()
-        q.isEmpty() ||
+        val matchesText = q.isEmpty() ||
             book.title.contains(q, ignoreCase = true) ||
             book.authors.any { it.contains(q, ignoreCase = true) } ||
+            book.seriesName?.contains(q, ignoreCase = true) == true ||
             book.editions.any { edition ->
                 edition.isbn13?.contains(q, ignoreCase = true) == true ||
                     edition.publisher?.contains(q, ignoreCase = true) == true
             }
+        matchesSection && matchesText
+    }.let { found ->
+        when (sort) {
+            CatalogSort.TITLE -> found.sortedBy { it.title.lowercase() }
+            CatalogSort.AUTHOR -> found.sortedBy { it.authors.firstOrNull()?.lowercase().orEmpty() }
+            CatalogSort.COPIES -> found.sortedWith(
+                compareByDescending<LibraryBook> { it.ownedCopyCount }.thenBy { it.title.lowercase() }
+            )
+        }
     }
 
     Column(modifier.fillMaxSize().padding(if (desktop) 28.dp else 16.dp)) {
         Text(
-            "Moja biblioteka",
+            when (section) {
+                CatalogSection.ALL -> "Moja biblioteka"
+                CatalogSection.WISHLIST -> "Lista życzeń"
+                CatalogSection.READING -> "Aktualnie czytam"
+            },
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.SemiBold,
             color = LibraryColors.Paper,
@@ -194,7 +227,22 @@ private fun LibraryOverview(
             }
         }
         Spacer(Modifier.height(12.dp))
-        Button(onClick = { addingBook = true }) { Text("+ Dodaj książkę") }
+        Button(onClick = { addingBook = true }) {
+            Text(if (section == CatalogSection.WISHLIST) "+ Dodaj do życzeń" else "+ Dodaj książkę")
+        }
+        if (!desktop) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    CatalogSection.ALL to "Wszystkie",
+                    CatalogSection.WISHLIST to "Życzenia",
+                    CatalogSection.READING to "Czytam",
+                ).forEach { (value, label) ->
+                    FilterChip(selected = section == value, onClick = { onSection(value) },
+                        label = { Text(label) })
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = search,
@@ -203,16 +251,30 @@ private fun LibraryOverview(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                CatalogSort.TITLE to "Tytuł",
+                CatalogSort.AUTHOR to "Autor",
+                CatalogSort.COPIES to "Najwięcej egz.",
+            ).forEach { (value, label) ->
+                FilterChip(selected = sort == value, onClick = { sort = value },
+                    label = { Text(label) })
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         Text(
-            "Katalog (" + visible.size + ")",
+            "Pozycje (" + visible.size + ")",
             style = MaterialTheme.typography.titleMedium,
             color = LibraryColors.Paper,
         )
         Spacer(Modifier.height(10.dp))
         if (visible.isEmpty()) {
             Text(
-                "Nie znaleziono książek pasujących do wyszukiwania.",
+                "Brak pozycji spełniających wybrane kryteria.",
                 color = LibraryColors.Muted,
             )
         } else {
@@ -273,6 +335,23 @@ private fun LibraryBookCard(book: LibraryBook, onClick: () -> Unit) {
             color = LibraryColors.Muted,
             fontSize = 11.sp,
         )
+        if (book.tracking.isWishlisted || book.tracking.readingStatus != ReadingStatus.UNREAD) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                listOfNotNull(
+                    if (book.tracking.isWishlisted) "☆ Życzenia" else null,
+                    when (book.tracking.readingStatus) {
+                        ReadingStatus.UNREAD -> null
+                        ReadingStatus.READING -> "◷ Czytam " +
+                            (book.tracking.progressPercent?.let { "$it%" } ?: "")
+                        ReadingStatus.FINISHED -> "✓ Przeczytana"
+                        ReadingStatus.ABANDONED -> "Odłożona"
+                    },
+                ).joinToString(" • "),
+                color = LibraryColors.Brass,
+                fontSize = 11.sp,
+            )
+        }
         Spacer(Modifier.height(5.dp))
         Text(
             book.editions.size.toString() + " wyd. • " + book.ownedCopyCount + " egz.",
