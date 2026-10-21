@@ -581,75 +581,208 @@ private fun BookCover(
 }
 
 
+
 @Composable
-private fun AddBookDialog(
+private fun BookEditorDialog(
+    initial: BookFormData?,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit,
+    onSave: (BookFormData) -> Unit,
 ) {
-    var title by remember { mutableStateOf("") }
-    var author by remember { mutableStateOf("") }
+    var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
+    var author by remember(initial) { mutableStateOf(initial?.author.orEmpty()) }
+    var description by remember(initial) { mutableStateOf(initial?.description.orEmpty()) }
+    var seriesName by remember(initial) { mutableStateOf(initial?.seriesName.orEmpty()) }
+    var publisher by remember(initial) { mutableStateOf(initial?.publisher.orEmpty()) }
+    var isbn by remember(initial) { mutableStateOf(initial?.isbn.orEmpty()) }
+    var year by remember(initial) { mutableStateOf(initial?.publicationYear?.toString().orEmpty()) }
+    var binding by remember(initial) { mutableStateOf(initial?.binding ?: BookBinding.UNKNOWN) }
+    val validIsbn = isValidIsbn(isbn)
+    val validYear = year.isBlank() || (year.toIntOrNull()?.let { it in 1450..2100 } == true)
+    val valid = title.isNotBlank() && validIsbn && validYear
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Dodaj książkę") },
+        title = { Text(if (initial == null) "Dodaj książkę" else "Edytuj książkę") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Nowa książka otrzyma pierwsze wydanie i jeden egzemplarz. Kolejne wydania można dodać w szczegółach.")
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 470.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Książka", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Tytuł") },
-                    singleLine = true,
+                    value = title, onValueChange = { title = it },
+                    label = { Text("Tytuł *") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = author,
-                    onValueChange = { author = it },
-                    label = { Text("Autor") },
-                    singleLine = true,
+                    value = author, onValueChange = { author = it },
+                    label = { Text("Autor (kilku oddziel średnikami)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedTextField(
+                    value = seriesName, onValueChange = { seriesName = it },
+                    label = { Text("Seria (opcjonalnie)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = description, onValueChange = { description = it },
+                    label = { Text("Opis / notatki") }, minLines = 2,
+                    maxLines = 4, modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (initial == null) "Pierwsze wydanie" else "Wydanie główne",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    "Wydawnictwo i ISBN dotyczą tylko tego wydania.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                )
+                OutlinedTextField(
+                    value = publisher, onValueChange = { publisher = it },
+                    label = { Text("Wydawnictwo") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = isbn, onValueChange = { isbn = it },
+                    label = { Text("ISBN-10 lub ISBN-13") },
+                    singleLine = true, isError = !validIsbn,
+                    supportingText = {
+                        if (!validIsbn) Text("ISBN musi mieć 10 lub 13 znaków (spacje i łączniki są dozwolone).")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = year, onValueChange = { year = it },
+                    label = { Text("Rok wydania") },
+                    singleLine = true, isError = !validYear,
+                    supportingText = { if (!validYear) Text("Wpisz rok 1450–2100 albo pozostaw puste.") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                BindingSelector(binding, onChange = { binding = it })
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(title.trim(), author.trim()) },
-                enabled = title.isNotBlank(),
-            ) { Text("Dodaj") }
+                onClick = {
+                    onSave(
+                        BookFormData(
+                            title = title.trim(),
+                            author = author.trim(),
+                            description = description.trim(),
+                            seriesName = seriesName.trim(),
+                            publisher = publisher.trim(),
+                            isbn = isbn.trim(),
+                            publicationYear = year.toIntOrNull(),
+                            binding = binding,
+                        )
+                    )
+                },
+                enabled = valid,
+            ) { Text(if (initial == null) "Dodaj" else "Zapisz zmiany") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
     )
 }
 
 @Composable
-private fun AddEditionDialog(
+private fun EditionEditorDialog(
+    initial: BookEdition?,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit,
+    onSave: (EditionFormData) -> Unit,
 ) {
-    var publisher by remember { mutableStateOf("") }
-    var isbn by remember { mutableStateOf("") }
+    var publisher by remember(initial) { mutableStateOf(initial?.publisher.orEmpty()) }
+    var isbn by remember(initial) { mutableStateOf(initial?.isbn13.orEmpty()) }
+    var year by remember(initial) { mutableStateOf(initial?.publicationYear?.toString().orEmpty()) }
+    var binding by remember(initial) { mutableStateOf(initial?.binding ?: BookBinding.UNKNOWN) }
+    val validIsbn = isValidIsbn(isbn)
+    val validYear = year.isBlank() || (year.toIntOrNull()?.let { it in 1450..2100 } == true)
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nowe wydanie") },
+        title = { Text(if (initial == null) "Dodaj wydanie" else "Edytuj wydanie") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Dodamy nowe wydanie z jednym egzemplarzem. Wybór głównej okładki pozostaje osobną operacją.")
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 390.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (initial == null) {
+                    Text("Nowe wydanie otrzyma jeden egzemplarz; liczbę egzemplarzy możesz zmienić w szczegółach.")
+                }
                 OutlinedTextField(
-                    value = publisher,
-                    onValueChange = { publisher = it },
-                    label = { Text("Wydawnictwo (opcjonalnie)") },
-                    singleLine = true,
+                    value = publisher, onValueChange = { publisher = it },
+                    label = { Text("Wydawnictwo") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = isbn,
-                    onValueChange = { isbn = it },
-                    label = { Text("ISBN (opcjonalnie)") },
-                    singleLine = true,
+                    value = isbn, onValueChange = { isbn = it },
+                    label = { Text("ISBN-10 lub ISBN-13") }, singleLine = true,
+                    isError = !validIsbn,
+                    supportingText = { if (!validIsbn) Text("Niepoprawna długość lub znaki ISBN.") },
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedTextField(
+                    value = year, onValueChange = { year = it },
+                    label = { Text("Rok wydania") }, singleLine = true,
+                    isError = !validYear,
+                    supportingText = { if (!validYear) Text("Podaj rok 1450–2100.") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                BindingSelector(binding, onChange = { binding = it })
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(publisher.trim(), isbn.trim()) },
-                enabled = isbn.isBlank() || isbn.filter { it.isDigit() }.length in listOf(10, 13),
-            ) { Text("Dodaj wydanie") }
+                onClick = {
+                    onSave(
+                        EditionFormData(
+                            publisher = publisher.trim(),
+                            isbn = isbn.trim(),
+                            publicationYear = year.toIntOrNull(),
+                            binding = binding,
+                        )
+                    )
+                },
+                enabled = validIsbn && validYear,
+            ) { Text("Zapisz") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
+}
+
+@Composable
+private fun BindingSelector(binding: BookBinding, onChange: (BookBinding) -> Unit) {
+    Text("Oprawa", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BookBinding.entries.forEach { value ->
+            FilterChip(
+                selected = binding == value,
+                onClick = { onChange(value) },
+                label = { Text(bindingLabel(value)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDeleteDialog(
+    title: String,
+    body: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Usuń", color = MaterialTheme.colorScheme.error)
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
     )
