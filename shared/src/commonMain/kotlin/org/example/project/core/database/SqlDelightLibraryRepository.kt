@@ -15,6 +15,13 @@ import org.example.project.core.model.BookCollection
 import org.example.project.core.sync.SyncSnapshot
 import org.example.project.core.sync.SyncImportResult
 import org.example.project.core.sync.bookSyncFingerprint
+import org.example.project.core.sync.SyncDeletion
+import org.example.project.core.sync.SyncResolution
+import org.example.project.core.sync.SyncConflict
+import org.example.project.core.sync.SyncConflictChoice
+import org.example.project.core.sync.tombstoneFingerprint
+import org.example.project.core.sync.encodeSyncSnapshot
+import org.example.project.core.sync.decodeSyncSnapshot
 import org.example.project.core.model.CopyOwnership
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.ReadingStatus
@@ -28,173 +35,415 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
     private val loanQueries = database.loansQueries
     private val shelfQueries = database.collectionsQueries
     private val syncQueries = database.syncStateQueries
+    private val conflictQueries = database.syncConflictQueries
     private val lock = Mutex()
     private val items = MutableStateFlow(readAll())
     private val shelves = MutableStateFlow(readCollections())
 
     override val books: StateFlow<List<LibraryBook>> = items
     override val collections: StateFlow<List<BookCollection>> = shelves
+    private val conflictItems = MutableStateFlow(readSyncConflicts())
+    override val syncConflicts: StateFlow<List<SyncConflict>> = conflictItems
+
+    override suspend fun exportSyncSnapshot(): SyncSnapshot = lock.withLock {
+        val tombstones = readTombstones()
+        val pending = conflictQueries.selectSyncResolutions().executeAsList()
+        val localBooks = items.value.associateBy { it.id }
+        val deletedById = tombstones.associateBy { it.bookId }
+        val resolutions = pending.mapNotNull { entry ->
+            val chosen = localBooks[entry.book_id]?.let(::bookSyncFingerprint)
+                ?: deletedById[entry.book_id]?.let(::tombstoneFingerprint)
+            if (chosen == entry.chosen_local_hash) {
+                SyncResolution(entry.book_id, entry.expected_remote_hash, chosen)
+            } else null
+        }
+        SyncSnapshot(items.value, shelves.value, tombstones, resolutions)
+    }
+
+    private fun readTombstones(): List<SyncDeletion> =
+        conflictQueries.selectDeletedBooks().executeAsList().map {
+            SyncDeletion(it.book_id, it.expected_hash, it.deleted_at)
+        }
+
+    private fun readSyncConflicts(): List<SyncConflict> {
+        val books = items.value.associateBy { it.id }
+        val deleted = readTombstones().map { it.bookId }.toSet()
+        return conflictQueries.selectSyncConflicts().executeAsList().map { record ->
+            val incoming = record.remote_json?.let(::decodeSyncSnapshot)
+            SyncConflict(
+                bookId = record.book_id,
+                localTitle = books[record.book_id]?.title,
+                remoteTitle = incoming?.books?.firstOrNull()?.title,
+                remoteDeleted = record.remote_deleted != 0L,
+                localDeleted = record.book_id in deleted,
+            )
+        }
+    }
+
+    private fun deleteStoredBookRows(id: String) {
+        shelfQueries.deleteMembershipForBook(id)
+        loanQueries.deleteLoansForBook(id)
+        trackingQueries.deleteTracking(id)
+        queries.deleteCopiesForBook(id)
+        queries.deleteEditionsForBook(id)
+        queries.deleteAuthorsForBook(id)
+        queries.deleteBookById(id)
+    }
+
+    private fun writeImportedBook(
+        book: LibraryBook,
+        replace: Boolean,
+        collectionIds: Set<String>,
+    ) {
+        if (replace) {
+            loanQueries.deleteLoansForBook(book.id)
+            queries.deleteCopiesForBook(book.id)
+            queries.deleteEditionsForBook(book.id)
+            queries.deleteAuthorsForBook(book.id)
+            queries.updateBookMetadata(
+                title = book.title,
+                description = book.description,
+                series_name = book.seriesName,
+                series_order = book.seriesOrder?.toLong(),
+                updated_at = currentTimeMillis(),
+                id = book.id,
+            )
+            queries.setPrimaryEdition(book.primaryEditionId, currentTimeMillis(), book.id)
+        } else {
+            queries.upsertBook(
+                id = book.id, title = book.title, description = book.description,
+                series_name = book.seriesName, series_order = book.seriesOrder?.toLong(),
+                primary_edition_id = book.primaryEditionId, updated_at = currentTimeMillis(),
+            )
+        }
+        book.authors.forEachIndexed { index, author ->
+            queries.insertAuthor(book.id, index.toLong(), author)
+        }
+        book.editions.forEach { e ->
+            queries.insertEdition(
+                id = e.id, book_id = book.id, isbn13 = e.isbn13, publisher = e.publisher,
+                publication_year = e.publicationYear?.toLong(),
+                binding = e.binding.name, cover_url = e.coverUrl,
+                placeholder_style = e.placeholderStyle.name,
+            )
+        }
+        book.copies.forEach { c ->
+            queries.insertCopy(
+                c.id, c.editionId, c.ownership.name, c.location,
+                if (c.lentOut) 1L else 0L,
+            )
+        }
+        book.loans.sortedBy { it.active }.forEach { l ->
+            loanQueries.insertLoan(
+                l.id, l.copyId, l.borrower, l.lentAtMillis, l.dueAtMillis, l.note,
+            )
+            l.returnedAtMillis?.let { loanQueries.finishLoan(it, l.id) }
+        }
+        writeTracking(book.id, book.tracking)
+        shelfQueries.deleteMembershipForBook(book.id)
+        collectionIds.forEach { shelfQueries.insertMembership(it, book.id) }
+    }
+
 
     /**
-     * Three-way sync with a persisted shared baseline. Never blindly replace a local
-     * book when both devices changed it since their last agreed snapshot.
-     * First-time divergent copies (no baseline) are reported as conflicts.
+     * Conservative three-way merge including tombstones. The only overwrite of
+     * an independently edited copy is an EXPLICIT and conditional user decision.
      */
     override suspend fun importMissingFromLan(snapshot: SyncSnapshot): SyncImportResult =
         lock.withLock {
-            require(snapshot.books.size <= 4000 && snapshot.collections.size <= 1000) {
-                "Zbyt duży import"
+            require(snapshot.books.size <= 4000 && snapshot.collections.size <= 1000 &&
+                snapshot.deletions.size <= 4000 && snapshot.resolutions.size <= 4000) {
+                "Zbyt duży pakiet synchronizacji"
             }
-            require(snapshot.books.map { it.id }.distinct().size == snapshot.books.size &&
-                snapshot.collections.map { it.id }.distinct().size == snapshot.collections.size) {
-                "Pakiet zawiera powtórzone identyfikatory"
-            }
+            val bookIds = snapshot.books.map { it.id }
+            val deletedIds = snapshot.deletions.map { it.bookId }
+            require(bookIds.distinct().size == bookIds.size &&
+                deletedIds.distinct().size == deletedIds.size &&
+                bookIds.none { it in deletedIds } &&
+                snapshot.collections.map { it.id }.distinct().size == snapshot.collections.size &&
+                snapshot.resolutions.map { it.bookId }.distinct().size == snapshot.resolutions.size
+            ) { "Duplikaty albo sprzeczne operacje w pakiecie" }
+
             val localById = items.value.associateBy { it.id }
+            val tombstones = readTombstones().associateBy { it.bookId }
             val baselines = syncQueries.selectSyncBaselines().executeAsList()
                 .associate { it.book_id to it.content_hash }
 
+            val forced = snapshot.resolutions.filter { decision ->
+                val localHash = localById[decision.bookId]?.let(::bookSyncFingerprint)
+                    ?: tombstones[decision.bookId]?.let(::tombstoneFingerprint)
+                val chosen = snapshot.books.firstOrNull { it.id == decision.bookId }
+                    ?.let(::bookSyncFingerprint)
+                    ?: snapshot.deletions.firstOrNull { it.bookId == decision.bookId }
+                        ?.let(::tombstoneFingerprint)
+                localHash == decision.expectedRemoteHash &&
+                    chosen != null && chosen == decision.chosenLocalHash &&
+                    (snapshot.deletions.none { it.bookId == decision.bookId } ||
+                        localById[decision.bookId]?.let {
+                            it.activeLoans.isEmpty() && it.copies.none { c -> c.lentOut }
+                        } != false)
+            }.map { it.bookId }.toSet()
+
             val toAdd = mutableListOf<LibraryBook>()
             val toUpdate = mutableListOf<LibraryBook>()
-            val agreed = mutableListOf<Pair<String, String>>()
+            val toDelete = mutableListOf<SyncDeletion>()
+            val newMarkers = mutableListOf<SyncDeletion>()
+            val agreed = mutableMapOf<String, String>()
+            val agreedDeletions = mutableSetOf<String>()
+            val remoteUnchanged = mutableSetOf<String>()
             val conflicts = mutableListOf<String>()
+            val candidates = mutableListOf<Pair<String, SyncSnapshot>>()
 
             snapshot.books.forEach { remote ->
                 require(remote.id.isNotBlank() && remote.title.isNotBlank())
                 val remoteHash = bookSyncFingerprint(remote)
                 val local = localById[remote.id]
-                if (local == null) {
-                    toAdd += remote
-                    agreed += remote.id to remoteHash
-                } else {
-                    val localHash = bookSyncFingerprint(local)
-                    val base = baselines[remote.id]
-                    when {
-                        localHash == remoteHash -> agreed += remote.id to localHash
-                        base != null && base == localHash -> {
-                            toUpdate += remote
-                            agreed += remote.id to remoteHash
+                val marker = tombstones[remote.id]
+                when {
+                    local == null && marker == null -> {
+                        toAdd += remote
+                        agreed[remote.id] = remoteHash
+                    }
+                    local == null && marker != null && remote.id in forced -> {
+                        toAdd += remote
+                        agreed[remote.id] = remoteHash
+                    }
+                    local == null && marker != null && marker.expectedHash == remoteHash -> {
+                        // The source still has the older book; return the tombstone.
+                    }
+                    local == null && marker != null -> {
+                        conflicts += remote.title
+                        candidates += remote.id to SyncSnapshot(listOf(remote), snapshot.collections)
+                    }
+                    local != null -> {
+                        val localHash = bookSyncFingerprint(local)
+                        val baseline = baselines[remote.id]
+                        when {
+                            remote.id in forced -> {
+                                toUpdate += remote
+                                agreed[remote.id] = remoteHash
+                            }
+                            localHash == remoteHash -> agreed[remote.id] = localHash
+                            baseline != null && baseline == localHash -> {
+                                toUpdate += remote
+                                agreed[remote.id] = remoteHash
+                            }
+                            baseline != null && baseline == remoteHash -> {
+                                // Locally newer; discard any obsolete older conflict candidate.
+                                remoteUnchanged += remote.id
+                            }
+                            else -> {
+                                conflicts += remote.title
+                                candidates += remote.id to SyncSnapshot(listOf(remote), snapshot.collections)
+                            }
                         }
-                        base != null && base == remoteHash -> {
-                            // Our local changes are newer; the remote device will receive
-                            // them when it imports this server's outgoing snapshot.
-                        }
-                        else -> conflicts += remote.title
                     }
                 }
             }
 
-            val incoming = toAdd + toUpdate
-            val replacingIds = toUpdate.map { it.id }.toSet()
-            val existingOutsideUpdate = items.value.filterNot { it.id in replacingIds }
-            val usedEditionIds = existingOutsideUpdate.flatMap { it.editions }.map { it.id }.toSet()
-            val usedCopyIds = existingOutsideUpdate.flatMap { it.copies }.map { it.id }.toSet()
-            val usedLoanIds = existingOutsideUpdate.flatMap { it.loans }.map { it.id }.toSet()
-            require(
-                incoming.flatMap { it.editions }.map { it.id }.distinct().size ==
-                    incoming.sumOf { it.editions.size } &&
-                incoming.flatMap { it.copies }.map { it.id }.distinct().size ==
-                    incoming.sumOf { it.copies.size } &&
-                incoming.flatMap { it.loans }.map { it.id }.distinct().size ==
-                    incoming.sumOf { it.loans.size } &&
-                incoming.all { b ->
-                    b.editions.none { it.id in usedEditionIds } &&
-                        b.copies.none { it.id in usedCopyIds } &&
-                        b.loans.none { it.id in usedLoanIds } &&
-                        b.loans.filter { it.active }.groupBy { it.copyId }.all { it.value.size == 1 }
+            snapshot.deletions.forEach { marker ->
+                require(marker.bookId.isNotBlank() && marker.expectedHash.length == 64)
+                val local = localById[marker.bookId]
+                val existing = tombstones[marker.bookId]
+                if (local == null) {
+                    if (existing == null) newMarkers += marker
+                    else if (tombstoneFingerprint(existing) == tombstoneFingerprint(marker)) {
+                        // The chosen deletion has reached the other device.
+                        agreedDeletions += marker.bookId
+                    }
+                } else {
+                    val allowed = local.activeLoans.isEmpty() && local.copies.none { it.lentOut }
+                    if (allowed && (bookSyncFingerprint(local) == marker.expectedHash ||
+                        marker.bookId in forced)) {
+                        toDelete += marker
+                    } else {
+                        conflicts += local.title
+                        candidates += marker.bookId to SyncSnapshot(emptyList(), emptyList(),
+                            deletions = listOf(marker))
+                    }
                 }
-            ) { "Kolizja identyfikatorów wydań, egzemplarzy lub wypożyczeń" }
+            }
 
-            var newCollections = 0
+            val replacing = toUpdate.map { it.id }.toSet()
+            val deleting = toDelete.map { it.bookId }.toSet()
+            val incoming = toAdd + toUpdate
+            val unaffected = items.value.filterNot { it.id in replacing || it.id in deleting }
+            val editionsUsed = unaffected.flatMap { it.editions }.map { it.id }.toSet()
+            val copiesUsed = unaffected.flatMap { it.copies }.map { it.id }.toSet()
+            val loansUsed = unaffected.flatMap { it.loans }.map { it.id }.toSet()
+            require(incoming.flatMap { it.editions }.map { it.id }.let { it.size == it.distinct().size } &&
+                incoming.flatMap { it.copies }.map { it.id }.let { it.size == it.distinct().size } &&
+                incoming.flatMap { it.loans }.map { it.id }.let { it.size == it.distinct().size } &&
+                incoming.all { book ->
+                    book.editions.none { it.id in editionsUsed } &&
+                    book.copies.none { it.id in copiesUsed } &&
+                    book.loans.none { it.id in loansUsed } &&
+                    book.loans.filter { it.active }.groupBy { it.copyId }.all { it.value.size == 1 }
+                }
+            ) { "Kolizja identyfikatorów wydań, kopii lub wypożyczeń" }
+
+            var addedCollections = 0
             database.transaction {
-                val map = mutableMapOf<String, String>()
-                val knownById = shelves.value.associateBy { it.id }.toMutableMap()
-                val knownByName = shelves.value.associateBy { it.name.lowercase() }.toMutableMap()
+                val mapping = mutableMapOf<String, String>()
+                val byId = shelves.value.associateBy { it.id }.toMutableMap()
+                val byName = shelves.value.associateBy { it.name.lowercase() }.toMutableMap()
                 snapshot.collections.forEach { remote ->
                     require(remote.id.isNotBlank() && remote.name.isNotBlank())
-                    val local = knownById[remote.id] ?: knownByName[remote.name.lowercase()]
-                    if (local != null) {
-                        map[remote.id] = local.id
+                    val existing = byId[remote.id] ?: byName[remote.name.lowercase()]
+                    if (existing != null) {
+                        mapping[remote.id] = existing.id
                     } else {
-                        val record = remote.copy(name = remote.name.take(100),
-                            description = remote.description.take(500))
-                        shelfQueries.insertCollection(
-                            record.id, record.name, record.description, record.createdAtMillis,
+                        val sanitized = remote.copy(
+                            name = remote.name.take(100),
+                            description = remote.description.take(500),
                         )
-                        knownById[record.id] = record
-                        knownByName[record.name.lowercase()] = record
-                        map[remote.id] = remote.id
-                        newCollections++
+                        shelfQueries.insertCollection(
+                            sanitized.id, sanitized.name, sanitized.description,
+                            sanitized.createdAtMillis,
+                        )
+                        byId[sanitized.id] = sanitized
+                        byName[sanitized.name.lowercase()] = sanitized
+                        mapping[remote.id] = sanitized.id
+                        addedCollections++
                     }
                 }
+                toDelete.forEach { deletion ->
+                    deleteStoredBookRows(deletion.bookId)
+                    conflictQueries.upsertDeletedBook(
+                        deletion.bookId, deletion.expectedHash, deletion.deletedAt,
+                    )
+                    conflictQueries.deleteSyncConflict(deletion.bookId)
+                    conflictQueries.deleteSyncResolution(deletion.bookId)
+                }
+                newMarkers.forEach { deletion ->
+                    conflictQueries.upsertDeletedBook(
+                        deletion.bookId, deletion.expectedHash, deletion.deletedAt,
+                    )
+                }
                 incoming.forEach { remote ->
-                    if (remote.id in replacingIds) {
-                        loanQueries.deleteLoansForBook(remote.id)
-                        queries.deleteCopiesForBook(remote.id)
-                        queries.deleteEditionsForBook(remote.id)
-                        queries.deleteAuthorsForBook(remote.id)
-                        // UPDATE does not delete children via ON DELETE triggers.
-                        queries.updateBookMetadata(
-                            title = remote.title, description = remote.description,
-                            series_name = remote.seriesName,
-                            series_order = remote.seriesOrder?.toLong(),
-                            updated_at = currentTimeMillis(), id = remote.id,
-                        )
-                        queries.setPrimaryEdition(remote.primaryEditionId, currentTimeMillis(), remote.id)
-                    } else {
-                        queries.upsertBook(
-                            id = remote.id, title = remote.title, description = remote.description,
-                            series_name = remote.seriesName,
-                            series_order = remote.seriesOrder?.toLong(),
-                            primary_edition_id = remote.primaryEditionId,
-                            updated_at = currentTimeMillis(),
-                        )
-                    }
-                    remote.authors.forEachIndexed { idx, author ->
-                        queries.insertAuthor(remote.id, idx.toLong(), author)
-                    }
-                    remote.editions.forEach { edition ->
-                        queries.insertEdition(
-                            id = edition.id, book_id = remote.id, isbn13 = edition.isbn13,
-                            publisher = edition.publisher,
-                            publication_year = edition.publicationYear?.toLong(),
-                            binding = edition.binding.name,
-                            cover_url = edition.coverUrl,
-                            placeholder_style = edition.placeholderStyle.name,
-                        )
-                    }
-                    remote.copies.forEach { copy ->
-                        queries.insertCopy(
-                            copy.id, copy.editionId, copy.ownership.name, copy.location,
-                            if (copy.lentOut) 1L else 0L,
-                        )
-                    }
-                    remote.loans.sortedBy { it.active }.forEach { loan ->
-                        loanQueries.insertLoan(
-                            loan.id, loan.copyId, loan.borrower,
-                            loan.lentAtMillis, loan.dueAtMillis, loan.note,
-                        )
-                        loan.returnedAtMillis?.let { loanQueries.finishLoan(it, loan.id) }
-                    }
-                    writeTracking(remote.id, remote.tracking)
-                    shelfQueries.deleteMembershipForBook(remote.id)
-                    remote.collectionIds.mapNotNull { map[it] }.distinct().forEach {
-                        shelfQueries.insertMembership(it, remote.id)
-                    }
+                    writeImportedBook(
+                        remote,
+                        replace = remote.id in replacing,
+                        collectionIds = remote.collectionIds.mapNotNull { mapping[it] }.toSet(),
+                    )
+                    conflictQueries.deleteDeletedBook(remote.id)
                 }
                 agreed.forEach { (id, hash) ->
                     syncQueries.upsertSyncBaseline(id, hash)
+                    conflictQueries.deleteSyncConflict(id)
+                    conflictQueries.deleteSyncResolution(id)
+                }
+                toDelete.forEach {
+                    syncQueries.deleteSyncBaseline(it.bookId)
+                }
+                (agreedDeletions + remoteUnchanged).forEach { id ->
+                    conflictQueries.deleteSyncConflict(id)
+                    conflictQueries.deleteSyncResolution(id)
+                }
+                candidates.forEach { (id, remote) ->
+                    val book = localById[id]
+                    val marker = tombstones[id]
+                    val localHash = book?.let(::bookSyncFingerprint)
+                        ?: marker?.let(::tombstoneFingerprint)
+                        ?: ""
+                    val remoteHash = remote.books.firstOrNull()?.let(::bookSyncFingerprint)
+                        ?: remote.deletions.firstOrNull()?.let(::tombstoneFingerprint)
+                        ?: ""
+                    // Store the full candidate and its collection names, for later manual choice.
+                    conflictQueries.upsertSyncConflict(
+                        id, encodeSyncSnapshot(remote), remoteHash, localHash,
+                        if (remote.deletions.isNotEmpty()) 1L else 0L,
+                    )
+                }
+                // Only explicitly accepted decisions may be acknowledged.
+                forced.filter { it in agreed || it in deleting }.forEach { id ->
+                    conflictQueries.deleteSyncConflict(id)
+                    conflictQueries.deleteSyncResolution(id)
                 }
             }
             items.value = readAll()
             shelves.value = readCollections()
+            conflictItems.value = readSyncConflicts()
             SyncImportResult(
                 importedBooks = toAdd.size,
-                importedCollections = newCollections,
+                importedCollections = addedCollections,
                 skippedExistingBooks = snapshot.books.size - toAdd.size - toUpdate.size,
                 updatedBooks = toUpdate.size,
-                conflictingTitles = conflicts,
+                conflictingTitles = conflicts.distinct(),
+                deletedBooks = toDelete.size,
+                acceptedResolutions = forced.filter { id ->
+                    id in agreed || id in deleting
+                },
             )
         }
+
+    override suspend fun resolveSyncConflict(bookId: String, choice: SyncConflictChoice) {
+        lock.withLock {
+            val record = conflictQueries.selectSyncConflicts().executeAsList()
+                .firstOrNull { it.book_id == bookId }
+                ?: throw IllegalArgumentException("Ten konflikt nie jest już aktualny")
+            val local = items.value.firstOrNull { it.id == bookId }
+            val marker = readTombstones().firstOrNull { it.bookId == bookId }
+            val actualHash = local?.let(::bookSyncFingerprint)
+                ?: marker?.let(::tombstoneFingerprint) ?: ""
+            require(actualHash == record.local_hash) {
+                "Książka zmieniła się od znalezienia konfliktu. Zsynchronizuj ponownie."
+            }
+            if (choice == SyncConflictChoice.KEEP_LOCAL) {
+                conflictQueries.upsertSyncResolution(
+                    bookId, record.remote_hash, record.local_hash,
+                )
+                conflictQueries.deleteSyncConflict(bookId)
+            } else {
+                val candidate = decodeSyncSnapshot(record.remote_json
+                    ?: throw IllegalArgumentException("Nie zapisano wersji zdalnej"))
+                database.transaction {
+                    if (record.remote_deleted != 0L) {
+                        val deletion = candidate.deletions.single()
+                        require(local == null || (local.activeLoans.isEmpty() &&
+                            local.copies.none { it.lentOut })) {
+                            "Najpierw zakończ aktywne wypożyczenia."
+                        }
+                        if (local != null) deleteStoredBookRows(bookId)
+                        conflictQueries.upsertDeletedBook(
+                            bookId, deletion.expectedHash, deletion.deletedAt,
+                        )
+                        syncQueries.deleteSyncBaseline(bookId)
+                    } else {
+                        val remote = candidate.books.single()
+                        val mapping = mutableMapOf<String, String>()
+                        val existing = shelves.value
+                        candidate.collections.forEach { collection ->
+                            val localCollection = existing.firstOrNull {
+                                it.id == collection.id ||
+                                    it.name.equals(collection.name, ignoreCase = true)
+                            }
+                            if (localCollection != null) {
+                                mapping[collection.id] = localCollection.id
+                            } else {
+                                shelfQueries.insertCollection(
+                                    collection.id, collection.name.take(100),
+                                    collection.description.take(500), collection.createdAtMillis,
+                                )
+                                mapping[collection.id] = collection.id
+                            }
+                        }
+                        writeImportedBook(
+                            remote, replace = local != null,
+                            collectionIds = remote.collectionIds.mapNotNull { mapping[it] }.toSet(),
+                        )
+                        conflictQueries.deleteDeletedBook(bookId)
+                        syncQueries.upsertSyncBaseline(bookId, bookSyncFingerprint(remote))
+                    }
+                    conflictQueries.deleteSyncConflict(bookId)
+                    conflictQueries.deleteSyncResolution(bookId)
+                }
+            }
+            items.value = readAll()
+            shelves.value = readCollections()
+            conflictItems.value = readSyncConflicts()
+        }
+    }
 
     override suspend fun saveBook(book: LibraryBook) {
         lock.withLock {
@@ -555,6 +804,12 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 "Najpierw zakończ wypożyczenia przed usunięciem książki"
             }
             database.transaction {
+                val expected = syncQueries.selectSyncBaselines().executeAsList()
+                    .firstOrNull { it.book_id == bookId }?.content_hash
+                    ?: bookSyncFingerprint(book)
+                conflictQueries.upsertDeletedBook(bookId, expected, currentTimeMillis())
+                conflictQueries.deleteSyncConflict(bookId)
+                conflictQueries.deleteSyncResolution(bookId)
                 syncQueries.deleteSyncBaseline(bookId)
                 shelfQueries.deleteMembershipForBook(bookId)
                 loanQueries.deleteLoansForBook(bookId)
@@ -565,6 +820,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 queries.deleteBookById(bookId)
             }
             items.value = readAll()
+            conflictItems.value = readSyncConflicts()
         }
     }
 
@@ -584,6 +840,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
         lock.withLock {
             items.value = readAll()
             shelves.value = readCollections()
+            conflictItems.value = readSyncConflicts()
         }
     }
 
