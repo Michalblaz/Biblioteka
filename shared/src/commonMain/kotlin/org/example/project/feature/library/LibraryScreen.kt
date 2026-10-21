@@ -69,6 +69,7 @@ fun LibraryScreen(
     collections: List<BookCollection>,
     openBookId: String?,
     onOpenBook: (String) -> Unit,
+    onOpenSync: () -> Unit,
     onBack: () -> Unit,
     onMakeCoverPrimary: (String, String) -> Unit,
     onUpdateTracking: (String, BookTracking) -> Unit,
@@ -92,7 +93,7 @@ fun LibraryScreen(
         val desktop = maxWidth >= 780.dp
         Row(Modifier.fillMaxSize()) {
             if (desktop) {
-                LibrarySidebar(section = section, onSection = { section = it })
+                LibrarySidebar(section = section, onSection = { section = it }, onOpenSync = onOpenSync)
             }
             val currentBook = books.firstOrNull { it.id == openBookId }
             if (currentBook != null) {
@@ -136,6 +137,7 @@ fun LibraryScreen(
                     onSection = { section = it },
                     onOpenBook = onOpenBook,
                     onAddBook = onAddBook,
+                    onOpenSync = onOpenSync,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -147,6 +149,7 @@ fun LibraryScreen(
 private fun LibrarySidebar(
     section: CatalogSection,
     onSection: (CatalogSection) -> Unit,
+    onOpenSync: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxHeight().width(222.dp).background(Color(0xFF101617)).padding(22.dp),
@@ -174,13 +177,15 @@ private fun LibrarySidebar(
         Spacer(Modifier.height(14.dp))
         Spacer(Modifier.height(14.dp))
         Spacer(Modifier.weight(1f))
-        Text("M4 • serie i kolekcje", color = LibraryColors.Muted, fontSize = 11.sp)
+        OutlinedButton(onClick = onOpenSync) { Text("⇄ Synchronizacja LAN") }
+        Text("M5 • połączenie urządzeń", color = LibraryColors.Muted, fontSize = 11.sp)
     }
 }
 
 @Composable
 private fun LibraryOverview(
     books: List<LibraryBook>,
+    onOpenSync: () -> Unit,
     collections: List<BookCollection>,
     onAddCollection: (String, String) -> Unit,
     onUpdateCollection: (String, String, String) -> Unit,
@@ -276,6 +281,9 @@ private fun LibraryOverview(
             }
         }
         Spacer(Modifier.height(12.dp))
+        if (!desktop) {
+            OutlinedButton(onClick = onOpenSync) { Text("⇄ Synchronizacja LAN") }
+        }
         Button(onClick = { addingBook = true }) {
             Text(if (section == CatalogSection.WISHLIST) "+ Dodaj do życzeń" else "+ Dodaj książkę")
         }

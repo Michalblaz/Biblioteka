@@ -27,6 +27,7 @@ import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.BookTracking
 import org.example.project.feature.library.LibraryScreen
+import org.example.project.feature.library.LanSyncDialog
 
 @Composable
 fun App(repository: LibraryRepository) {
@@ -35,6 +36,7 @@ fun App(repository: LibraryRepository) {
     val scope = rememberCoroutineScope()
     var openBookId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var syncOpen by remember { mutableStateOf(false) }
 
     fun save(operation: suspend () -> Unit) {
         scope.launch {
@@ -59,6 +61,7 @@ fun App(repository: LibraryRepository) {
             collections = collections,
             openBookId = openBookId,
             onOpenBook = { openBookId = it },
+            onOpenSync = { syncOpen = true },
             onAddCollection = { name, description ->
                 save { repository.addCollection(name, description) }
             },
@@ -186,6 +189,9 @@ fun App(repository: LibraryRepository) {
             },
         )
 
+        if (syncOpen) {
+            LanSyncDialog(repository, onDismiss = { syncOpen = false })
+        }
         if (error != null) {
             AlertDialog(
                 onDismissRequest = { error = null },
