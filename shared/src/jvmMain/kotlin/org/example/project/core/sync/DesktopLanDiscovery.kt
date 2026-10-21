@@ -25,8 +25,7 @@ actual suspend fun discoverLanHosts(): List<DiscoveredLanHost> = withContext(Dis
                     val ip = packet.address.hostAddress.orEmpty()
                     val msg = String(packet.data, packet.offset, packet.length, Charsets.UTF_8)
                     if (isPrivateLanAddress(ip) && msg.startsWith(LAN_DISCOVERY_REPLY + "|")) {
-                        val name = msg.substringAfter('|').take(60).ifBlank { "Komputer" }
-                        result[ip] = DiscoveredLanHost(ip, name)
+                        decodeLanDiscoveryHost(ip, msg)?.let { result[ip] = it }
                     }
                 } catch (_: SocketTimeoutException) {
                     return@use

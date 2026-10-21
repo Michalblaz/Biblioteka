@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Client HTTP is only a carrier; actual library contents are AES-GCM encrypted. */
-actual suspend fun requestLanExchange(ip: String, secret: String, plain: String): String =
+actual suspend fun requestLanExchange(ip: String, secret: String, plain: String, peerId: String?): String =
     withContext(Dispatchers.IO) {
         val cleanIp = ip.trim()
         require(isPrivateLanAddress(cleanIp)) {
@@ -21,6 +21,10 @@ actual suspend fun requestLanExchange(ip: String, secret: String, plain: String)
         connection.connectTimeout = 5000
         connection.readTimeout = 20000
         connection.doOutput = true
+        if (peerId != null) {
+            require(isLanSecret(peerId))
+            connection.setRequestProperty("X-Biblioteka-Peer", peerId)
+        }
         connection.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
         connection.setFixedLengthStreamingMode(request.size)
         try {

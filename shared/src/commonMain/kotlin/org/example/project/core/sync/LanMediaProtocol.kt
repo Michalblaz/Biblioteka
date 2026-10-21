@@ -39,4 +39,4 @@ fun decodeLanMediaPacket(text: String): LanMediaPacket {
     return LanMediaPacket(action, reference, bytes)
 }
 
-expect suspend fun requestLanMediaExchange(ip: String, secret: String, plain: String): String
+expect suspend fun requestLanMediaExchange(ip: String, secret: String, plain: String, peerId: String? = null): String

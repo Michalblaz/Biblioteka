@@ -3,7 +3,7 @@ package org.example.project.core.sync
 import androidx.compose.runtime.Composable
 
 /** Discovery is NOT authentication: the random session secret is still required. */
-data class DiscoveredLanHost(val ip: String, val name: String)
+data class DiscoveredLanHost(val ip: String, val name: String, val hostId: String = "")
 
 const val LAN_DISCOVERY_PORT = 18766
 const val LAN_DISCOVERY_REQUEST = "BIBLIOTEKA_DISCOVER_V1"

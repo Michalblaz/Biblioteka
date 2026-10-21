@@ -218,4 +218,4 @@ interface LocalLanServer {
 }
 
 expect fun createLanServer(repository: org.example.project.core.database.LibraryRepository): LocalLanServer?
-expect suspend fun requestLanExchange(ip: String, secret: String, plain: String): String
+expect suspend fun requestLanExchange(ip: String, secret: String, plain: String, peerId: String? = null): String

@@ -17,6 +17,7 @@ material3 = "1.10.0-alpha05"
 sqldelight = "2.4.0"
 kotlinx-serialization = "1.9.0"
 zxing = "3.5.4"
+jna = "5.17.0"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -41,6 +42,7 @@ kotlinx-coroutinesCore = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-co
 sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }
 kotlinx-serializationJson = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
 google-codeScanner = { module = "com.google.android.gms:play-services-code-scanner", version = "16.1.0" }
 sqldelight-androidDriver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
 sqldelight-sqliteDriver = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "sqldelight" }
