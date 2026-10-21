@@ -16,6 +16,7 @@ data class BookFormData(
     val isbn: String = "",
     val publicationYear: Int? = null,
     val binding: BookBinding = BookBinding.UNKNOWN,
+    val coverUrl: String? = null,
 ) {
     fun authors(): List<String> =
         author.split(";").map { it.trim() }.filter { it.isNotEmpty() }
@@ -28,6 +29,7 @@ data class EditionFormData(
     val isbn: String = "",
     val publicationYear: Int? = null,
     val binding: BookBinding = BookBinding.UNKNOWN,
+    val coverUrl: String? = null,
 ) {
     fun isValid(): Boolean = isValidIsbn(isbn)
 }

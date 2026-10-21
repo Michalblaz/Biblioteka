@@ -1,5 +1,6 @@
 package org.example.project.feature.library
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -19,6 +20,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,12 +31,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.example.project.core.designsystem.LibraryColors
+import org.example.project.core.catalog.IsbnLookupResult
+import org.example.project.core.catalog.lookupIsbn
+import org.example.project.core.media.readLibraryImage
+import org.example.project.core.media.saveLibraryImage
+import org.example.project.core.media.rememberLibraryCoverPicker
+import org.example.project.core.media.rememberLibraryIsbnScanner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.example.project.core.model.BookBinding
 import org.example.project.core.model.BookEdition
 import org.example.project.core.model.BookFormData
@@ -309,6 +324,7 @@ private fun BookDetails(
                 isbn = book.primaryEdition?.isbn13.orEmpty(),
                 publicationYear = book.primaryEdition?.publicationYear,
                 binding = book.primaryEdition?.binding ?: BookBinding.UNKNOWN,
+                coverUrl = book.primaryEdition?.coverUrl,
             ),
             onDismiss = { editingBook = false },
             onSave = {
@@ -545,6 +561,23 @@ private fun BookCover(
     edition: BookEdition,
     modifier: Modifier = Modifier,
 ) {
+    val image by produceState<ImageBitmap?>(null, edition.coverUrl) {
+        value = withContext(Dispatchers.IO) {
+            val bytes = edition.coverUrl?.let { readLibraryImage(it) }
+            runCatching { bytes?.decodeToImageBitmap() }.getOrNull()
+        }
+    }
+    val shape = RoundedCornerShape(topStart = 3.dp, topEnd = 9.dp, bottomEnd = 9.dp, bottomStart = 3.dp)
+    if (image != null) {
+        Image(
+            bitmap = image!!,
+            contentDescription = "Okładka książki " + title,
+            contentScale = ContentScale.Fit,
+            modifier = modifier.aspectRatio(0.73f).clip(shape)
+                .background(LibraryColors.Panel),
+        )
+        return
+    }
     val colors = when (edition.placeholderStyle) {
         CoverStyle.NAVY -> listOf(Color(0xFF425B6A), Color(0xFF142731))
         CoverStyle.PLUM -> listOf(Color(0xFF744D67), Color(0xFF2D253C))
@@ -596,6 +629,7 @@ private fun BookEditorDialog(
     var isbn by remember(initial) { mutableStateOf(initial?.isbn.orEmpty()) }
     var year by remember(initial) { mutableStateOf(initial?.publicationYear?.toString().orEmpty()) }
     var binding by remember(initial) { mutableStateOf(initial?.binding ?: BookBinding.UNKNOWN) }
+    var coverUrl by remember(initial) { mutableStateOf(initial?.coverUrl) }
     val validIsbn = isValidIsbn(isbn)
     val validYear = year.isBlank() || (year.toIntOrNull()?.let { it in 1450..2100 } == true)
     val valid = title.isNotBlank() && validIsbn && validYear
@@ -661,6 +695,22 @@ private fun BookEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 BindingSelector(binding, onChange = { binding = it })
+                IsbnAssist(
+                    isbn = isbn,
+                    onScanned = { isbn = it },
+                    onResult = { found ->
+                        title = found.title
+                        if (found.authors.isNotBlank()) author = found.authors
+                        if (found.publisher.isNotBlank()) publisher = found.publisher
+                        if (found.publicationYear != null) year = found.publicationYear.toString()
+                        if (found.coverUrl != null) coverUrl = found.coverUrl
+                    },
+                )
+                CoverPickerSection(
+                    title = title,
+                    coverUrl = coverUrl,
+                    onCoverChanged = { coverUrl = it },
+                )
             }
         },
         confirmButton = {
@@ -676,6 +726,7 @@ private fun BookEditorDialog(
                             isbn = isbn.trim(),
                             publicationYear = year.toIntOrNull(),
                             binding = binding,
+                            coverUrl = coverUrl,
                         )
                     )
                 },
@@ -696,6 +747,7 @@ private fun EditionEditorDialog(
     var isbn by remember(initial) { mutableStateOf(initial?.isbn13.orEmpty()) }
     var year by remember(initial) { mutableStateOf(initial?.publicationYear?.toString().orEmpty()) }
     var binding by remember(initial) { mutableStateOf(initial?.binding ?: BookBinding.UNKNOWN) }
+    var coverUrl by remember(initial) { mutableStateOf(initial?.coverUrl) }
     val validIsbn = isValidIsbn(isbn)
     val validYear = year.isBlank() || (year.toIntOrNull()?.let { it in 1450..2100 } == true)
 
@@ -730,6 +782,20 @@ private fun EditionEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 BindingSelector(binding, onChange = { binding = it })
+                IsbnAssist(
+                    isbn = isbn,
+                    onScanned = { isbn = it },
+                    onResult = { found ->
+                        if (found.publisher.isNotBlank()) publisher = found.publisher
+                        if (found.publicationYear != null) year = found.publicationYear.toString()
+                        if (found.coverUrl != null) coverUrl = found.coverUrl
+                    },
+                )
+                CoverPickerSection(
+                    title = "Okładka wydania",
+                    coverUrl = coverUrl,
+                    onCoverChanged = { coverUrl = it },
+                )
             }
         },
         confirmButton = {
@@ -741,6 +807,7 @@ private fun EditionEditorDialog(
                             isbn = isbn.trim(),
                             publicationYear = year.toIntOrNull(),
                             binding = binding,
+                            coverUrl = coverUrl,
                         )
                     )
                 },
@@ -786,4 +853,111 @@ private fun ConfirmDeleteDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
     )
+}
+
+
+/** User-triggered only: never silently changes existing metadata. */
+@Composable
+private fun IsbnAssist(
+    isbn: String,
+    onScanned: (String) -> Unit,
+    onResult: (IsbnLookupResult) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var searching by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun find(code: String) {
+        if (searching) return
+        scope.launch {
+            searching = true
+            message = null
+            try {
+                val data = withContext(Dispatchers.IO) { lookupIsbn(code) }
+                if (data == null) {
+                    message = "Nie znaleziono ISBN w Open Library. Możesz wpisać dane ręcznie."
+                } else {
+                    onResult(data)
+                    message = "Wczytano dane z Open Library. Sprawdź wydawnictwo, rok i okładkę — mogą dotyczyć innego wydania."
+                }
+            } catch (e: Exception) {
+                message = "Nie udało się pobrać danych: " + (e.message ?: "brak internetu")
+            } finally {
+                searching = false
+            }
+        }
+    }
+
+    val scan = rememberLibraryIsbnScanner(
+        onScanned = { code ->
+            onScanned(code)
+            find(code)
+        },
+        onError = { message = it },
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedButton(
+            onClick = { find(isbn) },
+            enabled = !searching && isbn.isNotBlank() && isValidIsbn(isbn),
+        ) { Text(if (searching) "Pobieranie..." else "Pobierz dane po ISBN") }
+        if (scan != null) {
+            OutlinedButton(onClick = scan, enabled = !searching) {
+                Text("Skanuj kod aparatem")
+            }
+        }
+    }
+    if (message != null) {
+        Text(message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun CoverPickerSection(
+    title: String,
+    coverUrl: String?,
+    onCoverChanged: (String?) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val pick = rememberLibraryCoverPicker(
+        onPicked = { bytes ->
+            scope.launch {
+                saving = true
+                try {
+                    onCoverChanged(withContext(Dispatchers.IO) { saveLibraryImage(bytes) })
+                    message = "Okładka została skopiowana do prywatnego katalogu aplikacji."
+                } catch (e: Exception) {
+                    message = e.message ?: "Nie udało się zapisać zdjęcia"
+                } finally {
+                    saving = false
+                }
+            }
+        },
+        onError = { message = it },
+    )
+    Text("Okładka", style = MaterialTheme.typography.titleSmall)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BookCover(title, BookEdition(id = "preview", coverUrl = coverUrl), Modifier.width(82.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = pick, enabled = !saving) {
+                Text(if (saving) "Zapisywanie..." else "Wybierz zdjęcie")
+            }
+            if (coverUrl != null) {
+                OutlinedButton(onClick = { onCoverChanged(null) }, enabled = !saving) {
+                    Text("Usuń okładkę")
+                }
+            }
+        }
+    }
+    if (message != null) {
+        Text(message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+    }
 }
