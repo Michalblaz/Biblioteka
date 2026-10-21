@@ -1,30 +1,39 @@
 # Biblioteka
 
-Prywatny katalog książek na **Androida i Windows**, budowany w Kotlin
-i Compose Multiplatform. Docelowo: synchronizacja konta przez Supabase.
+Prywatny katalog książek na **Androida i Windows**, Kotlin i Compose Multiplatform.
+Docelowo: konto i synchronizacja z Supabase.
 
-## Aktualny stan — M1.3
+## Aktualny stan — M1.5
 
-Wspólny motyw **Atrament i mosiądz**, adaptacyjny widok biblioteki,
-podgląd wydań i egzemplarzy oraz **lokalna baza SQLite** przez SQLDelight.
-Dodawanie książek, dodatkowych wydań i egzemplarzy oraz wybór okładki
-głównej zachowują się po ponownym uruchomieniu aplikacji.
+- Wspólny motyw **Atrament i mosiądz**.
+- Lokalna baza SQLite/SQLDelight z książkami, wydaniami i egzemplarzami.
+- Dodawanie/edycja/usuwanie książek i osobnych wydań.
+- **Prawdziwe okładki:** wybór obrazów z dysku na Windows lub galerii na Androidzie,
+  przegląd różnych wydań i wybór głównej okładki.
+- **Import po ISBN:** pobieranie sugestii z Open Library i możliwość poprawienia danych.
+- **Skanowanie kodu książki:** Android z Usługami Google Play; Windows obsługuje ręczny
+  ISBN albo skaner USB wprowadzający cyfry jak klawiatura.
+- Okładki z Internetu są lokalnie zapisywane przy dodaniu/edytowaniu, jeżeli
+  pobieranie się powiedzie.
 
-**Uwaga:** prawdziwe zdjęcia okładek, pełna edycja metadanych, logowanie
-i synchronizacja pomiędzy urządzeniami nie są jeszcze gotowe.
+**Nadal brakuje:** logowania, synchronizacji urządzeń, kosza i osobnych danych
+wypożyczeń; pokrycie polskich ISBN i dostępność prawidłowych okładek jest zmienne.
 
-Dokumentacja: [M1.3](docs/M1_3_SQLITE.md) i [M1.1–M1.2](docs/M1_FUNDAMENT.md).
+Dokumentacja: [okładki/ISBN](docs/M1_5_OKLADKI_ISBN.md),
+[edycja](docs/M1_4_EDYCJA.md).
 
 ## Moduły
 
-- shared — wspólny UI, modele i lokalne repozytorium.
-- androidApp — aplikacja Android.
-- desktopApp — aplikacja Windows / JVM.
+- shared — wspólny UI, modele, lokalne repozytorium.
+- androidApp — aplikacja na Androida.
+- desktopApp — aplikacja Windows/JVM.
 
-## Uruchomienie (Windows, JDK 21)
+## Uruchamianie (Windows, JDK 21)
 
 ~~~powershell
 .\gradlew.bat :desktopApp:run
 .\gradlew.bat :androidApp:assembleDebug
 .\gradlew.bat :shared:jvmTest
 ~~~
+
+Utworzone wcześniej dane w biblioteka.db nie wymagają migracji.
