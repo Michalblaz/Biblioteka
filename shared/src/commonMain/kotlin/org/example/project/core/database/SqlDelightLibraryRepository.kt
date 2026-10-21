@@ -189,6 +189,8 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
             val toDelete = mutableListOf<SyncDeletion>()
             val newMarkers = mutableListOf<SyncDeletion>()
             val agreed = mutableMapOf<String, String>()
+            val agreedDeletions = mutableSetOf<String>()
+            val remoteUnchanged = mutableSetOf<String>()
             val conflicts = mutableListOf<String>()
             val candidates = mutableListOf<Pair<String, SyncSnapshot>>()
 
@@ -227,7 +229,8 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                                 agreed[remote.id] = remoteHash
                             }
                             baseline != null && baseline == remoteHash -> {
-                                // Locally newer: send the local copy in our reply.
+                                // Locally newer; discard any obsolete older conflict candidate.
+                                remoteUnchanged += remote.id
                             }
                             else -> {
                                 conflicts += remote.title
@@ -244,6 +247,10 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 val existing = tombstones[marker.bookId]
                 if (local == null) {
                     if (existing == null) newMarkers += marker
+                    else if (tombstoneFingerprint(existing) == tombstoneFingerprint(marker)) {
+                        // The chosen deletion has reached the other device.
+                        agreedDeletions += marker.bookId
+                    }
                 } else {
                     val allowed = local.activeLoans.isEmpty() && local.copies.none { it.lentOut }
                     if (allowed && (bookSyncFingerprint(local) == marker.expectedHash ||
@@ -329,6 +336,10 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 toDelete.forEach {
                     syncQueries.deleteSyncBaseline(it.bookId)
                 }
+                (agreedDeletions + remoteUnchanged).forEach { id ->
+                    conflictQueries.deleteSyncConflict(id)
+                    conflictQueries.deleteSyncResolution(id)
+                }
                 candidates.forEach { (id, remote) ->
                     val book = localById[id]
                     val marker = tombstones[id]
@@ -344,15 +355,10 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                         if (remote.deletions.isNotEmpty()) 1L else 0L,
                     )
                 }
-                forced.forEach { id ->
-                    if (id !in conflicts.mapNotNull { name ->
-                        candidates.firstOrNull { (candidateId, candidate) ->
-                            candidateId == id && candidate.books.any { it.title == name }
-                        }?.first
-                    }) {
-                        conflictQueries.deleteSyncConflict(id)
-                        conflictQueries.deleteSyncResolution(id)
-                    }
+                // Only explicitly accepted decisions may be acknowledged.
+                forced.filter { it in agreed || it in deleting }.forEach { id ->
+                    conflictQueries.deleteSyncConflict(id)
+                    conflictQueries.deleteSyncResolution(id)
                 }
             }
             items.value = readAll()
