@@ -272,17 +272,94 @@ private fun BookDetails(
     desktop: Boolean,
     onBack: () -> Unit,
     onMakePrimary: (String) -> Unit,
-    onAddEdition: (String, String) -> Unit,
+    onUpdateBook: (BookFormData) -> Unit,
+    onDeleteBook: () -> Unit,
+    onAddEdition: (EditionFormData) -> Unit,
+    onUpdateEdition: (String, EditionFormData) -> Unit,
+    onDeleteEdition: (String) -> Unit,
     onAddCopy: (String) -> Unit,
+    onDeleteCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var addingEdition by remember(book.id) { mutableStateOf(false) }
+    var editingBook by remember(book.id) { mutableStateOf(false) }
+    var deletingBook by remember(book.id) { mutableStateOf(false) }
+    var editingEditionId by remember(book.id) { mutableStateOf<String?>(null) }
+    var deletingEditionId by remember(book.id) { mutableStateOf<String?>(null) }
+    var deletingCopyId by remember(book.id) { mutableStateOf<String?>(null) }
+
     if (addingEdition) {
-        AddEditionDialog(
+        EditionEditorDialog(
+            initial = null,
             onDismiss = { addingEdition = false },
-            onSave = { publisher, isbn ->
-                onAddEdition(publisher, isbn)
+            onSave = {
+                onAddEdition(it)
                 addingEdition = false
+            },
+        )
+    }
+    if (editingBook) {
+        BookEditorDialog(
+            initial = BookFormData(
+                title = book.title,
+                author = book.authors.joinToString("; "),
+                description = book.description,
+                seriesName = book.seriesName.orEmpty(),
+                publisher = book.primaryEdition?.publisher.orEmpty(),
+                isbn = book.primaryEdition?.isbn13.orEmpty(),
+                publicationYear = book.primaryEdition?.publicationYear,
+                binding = book.primaryEdition?.binding ?: BookBinding.UNKNOWN,
+            ),
+            onDismiss = { editingBook = false },
+            onSave = {
+                onUpdateBook(it)
+                editingBook = false
+            },
+        )
+    }
+    if (deletingBook) {
+        ConfirmDeleteDialog(
+            title = "Usunąć książkę?",
+            body = "Książka „" + book.title + "” i wszystkie jej wydania oraz " + book.copies.size + " egzemplarzy zostaną usunięte. Tej operacji nie można cofnąć.",
+            onDismiss = { deletingBook = false },
+            onConfirm = {
+                deletingBook = false
+                onDeleteBook()
+            },
+        )
+    }
+    val editingEdition = book.editions.firstOrNull { it.id == editingEditionId }
+    if (editingEdition != null) {
+        EditionEditorDialog(
+            initial = editingEdition,
+            onDismiss = { editingEditionId = null },
+            onSave = {
+                onUpdateEdition(editingEdition.id, it)
+                editingEditionId = null
+            },
+        )
+    }
+    val deletingEdition = book.editions.firstOrNull { it.id == deletingEditionId }
+    if (deletingEdition != null) {
+        ConfirmDeleteDialog(
+            title = "Usunąć wydanie?",
+            body = "To wydanie wraz z " + book.copiesForEdition(deletingEdition.id) + " egzemplarzami zostanie usunięte. Pozostałe wydania nie ulegną zmianie.",
+            onDismiss = { deletingEditionId = null },
+            onConfirm = {
+                deletingEditionId = null
+                onDeleteEdition(deletingEdition.id)
+            },
+        )
+    }
+    val deletingCopy = book.copies.firstOrNull { it.id == deletingCopyId }
+    if (deletingCopy != null) {
+        ConfirmDeleteDialog(
+            title = "Usunąć egzemplarz?",
+            body = "Wybrany egzemplarz zostanie trwale usunięty z lokalnego katalogu. Pozostałe egzemplarze i wydania zostaną zachowane.",
+            onDismiss = { deletingCopyId = null },
+            onConfirm = {
+                deletingCopyId = null
+                onDeleteCopy(deletingCopy.id)
             },
         )
     }
@@ -296,6 +373,13 @@ private fun BookDetails(
             .padding(if (desktop) 28.dp else 16.dp),
     ) {
         OutlinedButton(onClick = onBack) { Text("← Wróć do biblioteki") }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { editingBook = true }) { Text("Edytuj książkę") }
+            OutlinedButton(onClick = { deletingBook = true }) {
+                Text("Usuń książkę", color = MaterialTheme.colorScheme.error)
+            }
+        }
         Spacer(Modifier.height(20.dp))
         Text(
             book.title,
@@ -371,10 +455,37 @@ private fun BookDetails(
                         color = LibraryColors.Muted,
                         fontSize = 11.sp,
                     )
-                    OutlinedButton(
-                        onClick = { onAddCopy(edition.id) },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    ) { Text("+ Dodaj egzemplarz", fontSize = 11.sp) }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { onAddCopy(edition.id) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        ) { Text("+ Egzemplarz", fontSize = 11.sp) }
+                        val removableCopy = book.copies.lastOrNull {
+                            it.editionId == edition.id && !it.lentOut
+                        }
+                        if (removableCopy != null) {
+                            OutlinedButton(
+                                onClick = { deletingCopyId = removableCopy.id },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            ) { Text("− Egzemplarz", fontSize = 11.sp) }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { editingEditionId = edition.id },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        ) { Text("Edytuj wydanie", fontSize = 11.sp) }
+                        OutlinedButton(
+                            onClick = { deletingEditionId = edition.id },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        ) { Text("Usuń wydanie", fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
+                    }
                     if (primary) {
                         Text("★ Główna okładka", color = LibraryColors.Brass, fontSize = 12.sp)
                     } else {
@@ -410,6 +521,8 @@ private fun BookInformation(book: LibraryBook, preview: BookEdition?, modifier: 
             Text("Seria: " + book.seriesName, color = LibraryColors.Muted, fontSize = 12.sp)
         }
         if (preview != null) {
+            Text("Wydawnictwo: " + (preview.publisher ?: "brak"), color = LibraryColors.Muted, fontSize = 12.sp)
+            Text("ISBN: " + (preview.isbn13 ?: "brak"), color = LibraryColors.Muted, fontSize = 12.sp)
             Text(
                 "Oglądane wydanie: " + (preview.publicationYear?.toString() ?: "bez roku"),
                 color = LibraryColors.Muted,
