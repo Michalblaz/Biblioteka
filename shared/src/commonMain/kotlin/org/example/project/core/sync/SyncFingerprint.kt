@@ -10,7 +10,16 @@ fun bookSyncFingerprint(book: LibraryBook): String {
         copies = book.copies.sortedBy { it.id },
         loans = book.loans.sortedBy { it.id },
     )
-    return stableSyncHash(encodeSyncSnapshot(SyncSnapshot(listOf(stable), emptyList())))
+    // M5.3 persisted SHA-256 of the version-1 envelope. Its encoding must
+    // stay byte-identical after the wire protocol grows deletion/resolution fields,
+    // otherwise every existing book would become a false conflict on upgrade.
+    val envelope = encodeSyncSnapshot(SyncSnapshot(listOf(stable), emptyList()))
+    val canonicalV1 = envelope.replaceFirst(
+        "\"version\":2,\"deletions\":[],\"resolutions\":[],",
+        "\"version\":1,",
+    )
+    require(canonicalV1 != envelope) { "Unsupported fingerprint envelope" }
+    return stableSyncHash(canonicalV1)
 }
 
 expect fun stableSyncHash(text: String): String
