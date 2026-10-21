@@ -3,7 +3,7 @@ name: Verify Kotlin Multiplatform
 on:
   push:
     branches:
-      - feature/m1-local-database
+      - main
   pull_request:
 
 jobs:
