@@ -161,4 +161,62 @@ class LanDeletionConflictTest {
             r.close()
         } finally { file.delete() }
     }
+    @Test
+    fun keepLocalDeletionRequiresConfirmationAndDoesNotReappear() = runBlocking {
+        val fa = File.createTempFile("delete-confirm-a-", ".db")
+        val fb = File.createTempFile("delete-confirm-b-", ".db")
+        try {
+            val a = open(fa)
+            val b = open(fb)
+            a.saveBook(book())
+            b.importMissingFromLan(a.exportSyncSnapshot())
+            a.importMissingFromLan(b.exportSyncSnapshot())
+            a.deleteBook("shared")
+            setTitle(b, "Zmieniona po usunięciu")
+            val conflicted = a.importMissingFromLan(b.exportSyncSnapshot())
+            assertEquals(1, conflicted.conflictingTitles.size)
+            assertTrue(a.syncConflicts.value.single().localDeleted)
+            a.resolveSyncConflict("shared", SyncConflictChoice.KEEP_LOCAL)
+            assertEquals(1, a.exportSyncSnapshot().resolutions.size)
+
+            val accepted = b.importMissingFromLan(a.exportSyncSnapshot())
+            assertEquals(listOf("shared"), accepted.acceptedResolutions)
+            assertTrue(b.books.value.isEmpty())
+            a.importMissingFromLan(b.exportSyncSnapshot())
+            assertTrue(a.exportSyncSnapshot().resolutions.isEmpty())
+            assertTrue(a.books.value.isEmpty())
+            a.close()
+            b.close()
+        } finally { fa.delete(); fb.delete() }
+    }
+
+    @Test
+    fun choosingRemoteEditionAppliesStoredCandidate() = runBlocking {
+        val file = File.createTempFile("remote-choice-", ".db")
+        try {
+            val r = open(file)
+            r.saveBook(book("Moja książka"))
+            val result = r.importMissingFromLan(
+                SyncSnapshot(listOf(book("Zdalna książka")), emptyList())
+            )
+            assertEquals(1, result.conflictingTitles.size)
+            r.resolveSyncConflict("shared", SyncConflictChoice.USE_REMOTE)
+            assertEquals("Zdalna książka", r.books.value.single().title)
+            assertTrue(r.syncConflicts.value.isEmpty())
+            r.close()
+        } finally { file.delete() }
+    }
+
+    @Test
+    fun fingerprintMaintainsHistoricalVersionOneHash() {
+        val book = book()
+        val payloadV2 = encodeSyncSnapshot(SyncSnapshot(listOf(book), emptyList()))
+        val payloadV1 = payloadV2.replaceFirst(
+            "\"version\":2,\"deletions\":[],\"resolutions\":[],",
+            "\"version\":1,",
+        )
+        assertTrue(payloadV1 != payloadV2)
+        assertEquals(stableSyncHash(payloadV1), bookSyncFingerprint(book))
+    }
+
 }
