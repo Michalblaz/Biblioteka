@@ -4,22 +4,23 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.tooling.preview.Preview
+import org.example.project.core.database.LibraryRepository
+import org.example.project.core.database.createAndroidLibraryRepository
 
 class MainActivity : ComponentActivity() {
+    private val repository: LibraryRepository by lazy { createAndroidLibraryRepository(applicationContext) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         setContent {
-            App()
+            App(repository)
         }
     }
-}
 
-@Preview
-@Composable
-fun AppAndroidPreview() {
-    App()
+    override fun onDestroy() {
+        super.onDestroy()
+        repository.close()
+    }
 }

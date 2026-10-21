@@ -10,7 +10,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +49,9 @@ fun LibraryScreen(
     onOpenBook: (String) -> Unit,
     onBack: () -> Unit,
     onMakeCoverPrimary: (String, String) -> Unit,
+    onAddBook: (String, String) -> Unit,
+    onAddEdition: (String, String, String) -> Unit,
+    onAddCopy: (String, String) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Ink)) {
         val desktop = maxWidth >= 780.dp
@@ -61,6 +66,8 @@ fun LibraryScreen(
                     desktop = desktop,
                     onBack = onBack,
                     onMakePrimary = { onMakeCoverPrimary(currentBook.id, it) },
+                    onAddEdition = { publisher, isbn -> onAddEdition(currentBook.id, publisher, isbn) },
+                    onAddCopy = { editionId -> onAddCopy(currentBook.id, editionId) },
                     modifier = Modifier.weight(1f),
                 )
             } else {
@@ -68,6 +75,7 @@ fun LibraryScreen(
                     books = books,
                     desktop = desktop,
                     onOpenBook = onOpenBook,
+                    onAddBook = onAddBook,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -99,7 +107,7 @@ private fun LibrarySidebar() {
         Spacer(Modifier.height(14.dp))
         Text("Wypożyczenia", color = LibraryColors.Muted)
         Spacer(Modifier.weight(1f))
-        Text("M1 • wersja demonstracyjna", color = LibraryColors.Muted, fontSize = 11.sp)
+        Text("M1.3 • SQLite offline", color = LibraryColors.Muted, fontSize = 11.sp)
     }
 }
 
@@ -108,9 +116,20 @@ private fun LibraryOverview(
     books: List<LibraryBook>,
     desktop: Boolean,
     onOpenBook: (String) -> Unit,
+    onAddBook: (String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var search by remember { mutableStateOf("") }
+    var addingBook by remember { mutableStateOf(false) }
+    if (addingBook) {
+        AddBookDialog(
+            onDismiss = { addingBook = false },
+            onSave = { title, author ->
+                onAddBook(title, author)
+                addingBook = false
+            },
+        )
+    }
     val visible = books.filter { book ->
         val q = search.trim()
         q.isEmpty() ||
@@ -128,7 +147,7 @@ private fun LibraryOverview(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            "Twoja prywatna kolekcja • wersja demonstracyjna",
+            "Twoja prywatna kolekcja • zapis lokalny SQLite",
             color = LibraryColors.Muted,
             fontSize = 12.sp,
         )
@@ -140,7 +159,9 @@ private fun LibraryOverview(
                 LibraryStatistic("Wydania", books.sumOf { it.editions.size }.toString(), Modifier.weight(1f))
             }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { addingBook = true }) { Text("+ Dodaj książkę") }
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
@@ -233,8 +254,20 @@ private fun BookDetails(
     desktop: Boolean,
     onBack: () -> Unit,
     onMakePrimary: (String) -> Unit,
+    onAddEdition: (String, String) -> Unit,
+    onAddCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var addingEdition by remember(book.id) { mutableStateOf(false) }
+    if (addingEdition) {
+        AddEditionDialog(
+            onDismiss = { addingEdition = false },
+            onSave = { publisher, isbn ->
+                onAddEdition(publisher, isbn)
+                addingEdition = false
+            },
+        )
+    }
     var previewEditionId by remember(book.id) {
         mutableStateOf(book.primaryEdition?.id)
     }
@@ -284,6 +317,8 @@ private fun BookDetails(
             fontSize = 12.sp,
         )
         Spacer(Modifier.height(14.dp))
+        Button(onClick = { addingEdition = true }) { Text("+ Dodaj wydanie") }
+        Spacer(Modifier.height(14.dp))
 
         book.editions.forEach { edition ->
             val primary = book.primaryEdition?.id == edition.id
@@ -318,6 +353,10 @@ private fun BookDetails(
                         color = LibraryColors.Muted,
                         fontSize = 11.sp,
                     )
+                    OutlinedButton(
+                        onClick = { onAddCopy(edition.id) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    ) { Text("+ Dodaj egzemplarz", fontSize = 11.sp) }
                     if (primary) {
                         Text("★ Główna okładka", color = LibraryColors.Brass, fontSize = 12.sp)
                     } else {
@@ -335,7 +374,7 @@ private fun BookDetails(
             }
         }
         Text(
-            "Pokazane okładki są ilustracjami zastępczymi. Obsługa zdjęć okładek i trwały zapis pojawią się w kolejnym module.",
+            "Wydania, egzemplarze i wybór okładki głównej są zapisywane lokalnie. Grafiki pozostają zastępcze — zdjęcia okładek dodamy później.",
             color = LibraryColors.Muted,
             fontSize = 11.sp,
         )
@@ -408,4 +447,79 @@ private fun BookCover(
             Text("◆", color = LibraryColors.Brass, fontSize = 12.sp)
         }
     }
+}
+
+
+@Composable
+private fun AddBookDialog(
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+) {
+    var title by remember { mutableStateOf("") }
+    var author by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Dodaj książkę") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Nowa książka otrzyma pierwsze wydanie i jeden egzemplarz. Kolejne wydania można dodać w szczegółach.")
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Tytuł") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = author,
+                    onValueChange = { author = it },
+                    label = { Text("Autor") },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(title.trim(), author.trim()) },
+                enabled = title.isNotBlank(),
+            ) { Text("Dodaj") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
+}
+
+@Composable
+private fun AddEditionDialog(
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+) {
+    var publisher by remember { mutableStateOf("") }
+    var isbn by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nowe wydanie") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Dodamy nowe wydanie z jednym egzemplarzem. Wybór głównej okładki pozostaje osobną operacją.")
+                OutlinedTextField(
+                    value = publisher,
+                    onValueChange = { publisher = it },
+                    label = { Text("Wydawnictwo (opcjonalnie)") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = isbn,
+                    onValueChange = { isbn = it },
+                    label = { Text("ISBN (opcjonalnie)") },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(publisher.trim(), isbn.trim()) },
+                enabled = isbn.isBlank() || isbn.filter { it.isDigit() }.length in listOf(10, 13),
+            ) { Text("Dodaj wydanie") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
 }
