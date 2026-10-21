@@ -9,6 +9,9 @@ import androidx.compose.runtime.Composable
 expect suspend fun readLibraryImage(location: String): ByteArray?
 expect suspend fun saveLibraryImage(bytes: ByteArray): String
 
+/** Copy an encrypted LAN cover using its existing cross-device stable cover ID. */
+expect suspend fun saveSyncedLibraryImage(location: String, bytes: ByteArray)
+
 @Composable
 expect fun rememberLibraryCoverPicker(
     onPicked: (ByteArray) -> Unit,

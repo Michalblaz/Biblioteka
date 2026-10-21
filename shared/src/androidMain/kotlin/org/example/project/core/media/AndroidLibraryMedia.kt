@@ -37,6 +37,28 @@ actual suspend fun saveLibraryImage(bytes: ByteArray): String = withContext(Disp
     "cover:$id"
 }
 
+actual suspend fun saveSyncedLibraryImage(location: String, bytes: ByteArray) =
+    withContext(Dispatchers.IO) {
+        require(location.startsWith("cover:")) { "Nieprawidłowy identyfikator zdjęcia" }
+        val id = location.removePrefix("cover:")
+        require(idPattern.matches(id)) { "Nieprawidłowy identyfikator okładki" }
+        require(bytes.size in 1..MAX_IMAGE_BYTES) { "Okładka może mieć maksymalnie 8 MB" }
+        val dir = File(AndroidLibraryMediaContext.app.filesDir, "covers")
+        check(dir.isDirectory || dir.mkdirs()) { "Nie można utworzyć katalogu okładek" }
+        val target = File(dir, "$id.img")
+        if (!target.isFile) {
+            val staging = File.createTempFile("synced-", ".part", dir)
+            try {
+                staging.writeBytes(bytes)
+                check(staging.renameTo(target) || target.isFile) {
+                    "Nie można zapisać pobranej okładki"
+                }
+            } finally {
+                staging.delete()
+            }
+        }
+    }
+
 actual suspend fun readLibraryImage(location: String): ByteArray? = withContext(Dispatchers.IO) {
     when {
         location.startsWith("cover:") -> {

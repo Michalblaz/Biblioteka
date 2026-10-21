@@ -17,6 +17,8 @@ data class SyncImportResult(
     val importedBooks: Int,
     val importedCollections: Int,
     val skippedExistingBooks: Int,
+    val updatedBooks: Int = 0,
+    val conflictingTitles: List<String> = emptyList(),
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -144,12 +146,16 @@ fun encodeSyncReply(snapshot: SyncSnapshot, imported: SyncImportResult): String 
     "snapshot" to json.parseToJsonElement(encodeSyncSnapshot(snapshot)),
     "receivedBooks" to num(imported.importedBooks),
     "receivedCollections" to num(imported.importedCollections),
+    "updatedBooks" to num(imported.updatedBooks),
+    "conflicts" to JsonArray(imported.conflictingTitles.map(::JsonPrimitive)),
 ).toString()
 
 data class SyncReply(
     val snapshot: SyncSnapshot,
     val serverImportedBooks: Int,
     val serverImportedCollections: Int,
+    val serverUpdatedBooks: Int = 0,
+    val serverConflicts: List<String> = emptyList(),
 )
 
 fun decodeSyncReply(source: String): SyncReply {
@@ -159,6 +165,8 @@ fun decodeSyncReply(source: String): SyncReply {
         snapshot = decodeSyncSnapshot(nested.toString()),
         serverImportedBooks = root.int("receivedBooks") ?: 0,
         serverImportedCollections = root.int("receivedCollections") ?: 0,
+        serverUpdatedBooks = root.int("updatedBooks") ?: 0,
+        serverConflicts = root.arr("conflicts").mapNotNull { it.jsonPrimitive.contentOrNull },
     )
 }
 
