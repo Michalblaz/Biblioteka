@@ -52,7 +52,7 @@ internal fun LanConflictPanel(
                         SyncConflictChoice.USE_REMOTE ->
                             "Stan lokalny zostanie zastąpiony wersją z drugiego urządzenia. " +
                                 "Jeśli tam książkę usunięto, zostanie usunięta także tutaj. " +
-                                "Operacja może usunąć lokalne edycje i historię wypożyczeń.",
+                                "Operacja może usunąć lokalne edycje i historię wypożyczeń."
                     },
                 )
             },
