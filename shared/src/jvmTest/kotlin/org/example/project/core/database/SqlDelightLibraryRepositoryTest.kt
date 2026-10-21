@@ -34,6 +34,8 @@ class SqlDelightLibraryRepositoryTest {
                 primaryEditionId = "edition-1",
             )
             first.saveBook(book)
+            first.addCopy("book-a", BookCopy("copy-4", "edition-1"))
+            first.addEdition("book-a", BookEdition("edition-3"), BookCopy("copy-5", "edition-3"))
             first.setPrimaryEdition("book-a", "edition-2")
             first.close()
 
@@ -43,8 +45,8 @@ class SqlDelightLibraryRepositoryTest {
             val restored = second.books.value.single()
             assertEquals("Testowa książka", restored.title)
             assertEquals("edition-2", restored.primaryEditionId)
-            assertEquals(2, restored.editions.size)
-            assertEquals(3, restored.ownedCopyCount)
+            assertEquals(3, restored.editions.size)
+            assertEquals(5, restored.ownedCopyCount)
             second.close()
         } finally {
             assertTrue(file.delete() || !file.exists())

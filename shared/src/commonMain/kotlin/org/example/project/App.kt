@@ -73,14 +73,10 @@ fun App(repository: LibraryRepository) {
                         placeholderStyle = styles[book.editions.size % styles.size],
                     )
                     save {
-                        repository.saveBook(
-                            book.copy(
-                                editions = book.editions + newEdition,
-                                copies = book.copies + BookCopy(
-                                    id = newRecordId(),
-                                    editionId = editionId,
-                                ),
-                            )
+                        repository.addEdition(
+                            bookId,
+                            newEdition,
+                            BookCopy(id = newRecordId(), editionId = editionId),
                         )
                     }
                 }
@@ -89,13 +85,9 @@ fun App(repository: LibraryRepository) {
                 val book = books.firstOrNull { it.id == bookId }
                 if (book != null && book.editions.any { it.id == editionId }) {
                     save {
-                        repository.saveBook(
-                            book.copy(
-                                copies = book.copies + BookCopy(
-                                    id = newRecordId(),
-                                    editionId = editionId,
-                                ),
-                            )
+                        repository.addCopy(
+                            bookId,
+                            BookCopy(id = newRecordId(), editionId = editionId),
                         )
                     }
                 }

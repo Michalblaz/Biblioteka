@@ -59,6 +59,50 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
         }
     }
 
+    override suspend fun addEdition(bookId: String, edition: BookEdition, firstCopy: BookCopy) {
+        lock.withLock {
+            val book = items.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Nie znaleziono książki")
+            require(firstCopy.editionId == edition.id) { "Egzemplarz wskazuje inne wydanie" }
+            require(book.editions.none { it.id == edition.id }) { "Wydanie już istnieje" }
+            database.transaction {
+                queries.insertEdition(
+                    id = edition.id, book_id = bookId,
+                    isbn13 = edition.isbn13, publisher = edition.publisher,
+                    publication_year = edition.publicationYear?.toLong(),
+                    binding = edition.binding.name, cover_url = edition.coverUrl,
+                    placeholder_style = edition.placeholderStyle.name,
+                )
+                queries.insertCopy(
+                    id = firstCopy.id, edition_id = firstCopy.editionId,
+                    ownership = firstCopy.ownership.name, location = firstCopy.location,
+                    lent_out = if (firstCopy.lentOut) 1L else 0L,
+                )
+                queries.setPrimaryEdition(book.primaryEditionId, currentTimeMillis(), bookId)
+            }
+            items.value = readAll()
+        }
+    }
+
+    override suspend fun addCopy(bookId: String, copy: BookCopy) {
+        lock.withLock {
+            val book = items.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Nie znaleziono książki")
+            require(book.editions.any { it.id == copy.editionId }) {
+                "Wydanie nie należy do tej książki"
+            }
+            database.transaction {
+                queries.insertCopy(
+                    id = copy.id, edition_id = copy.editionId,
+                    ownership = copy.ownership.name, location = copy.location,
+                    lent_out = if (copy.lentOut) 1L else 0L,
+                )
+                queries.setPrimaryEdition(book.primaryEditionId, currentTimeMillis(), bookId)
+            }
+            items.value = readAll()
+        }
+    }
+
     override suspend fun deleteBook(bookId: String) {
         lock.withLock {
             database.transaction {

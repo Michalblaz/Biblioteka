@@ -22,7 +22,8 @@
 - Wartości ISBN w formularzu są tylko orientacyjnie walidowane.
 - Nie importujemy automatycznie danych przykładowych z poprzedniego PR.
   Każda instalacja startuje od pustego, prywatnego katalogu.
-- Operacje w repozytorium są serializowane Mutex.
+- Operacje w repozytorium są serializowane Mutex, a dokładanie wydań
+  i egzemplarzy to atomowe operacje SQL, bez nadpisywania starym snapshotem.
 - W M1.4 potrzebna obsługa konfliktów operacji i większa walidacja.
 
 ## Testy
