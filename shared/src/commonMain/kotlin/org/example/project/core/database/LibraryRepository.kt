@@ -5,6 +5,8 @@ import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.BookLoan
 import org.example.project.core.model.BookCollection
+import org.example.project.core.sync.SyncSnapshot
+import org.example.project.core.sync.SyncImportResult
 import org.example.project.core.model.BookEdition
 import org.example.project.core.model.BookFormData
 
@@ -12,6 +14,7 @@ import org.example.project.core.model.BookFormData
 interface LibraryRepository {
     val books: StateFlow<List<LibraryBook>>
     val collections: StateFlow<List<BookCollection>>
+    suspend fun importMissingFromLan(snapshot: SyncSnapshot): SyncImportResult
     suspend fun saveBook(book: LibraryBook)
     suspend fun addEdition(bookId: String, edition: org.example.project.core.model.BookEdition, firstCopy: org.example.project.core.model.BookCopy)
     suspend fun addCopy(bookId: String, copy: org.example.project.core.model.BookCopy)
