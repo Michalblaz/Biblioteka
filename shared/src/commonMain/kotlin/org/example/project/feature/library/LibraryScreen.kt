@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +48,10 @@ fun LibraryScreen(
     onOpenBook: (String) -> Unit,
     onBack: () -> Unit,
     onMakeCoverPrimary: (String, String) -> Unit,
+    onCreateBook: (String, String) -> Unit,
+    onAddEdition: (String, String, BookBinding) -> Unit,
+    onAddCopy: (String, String) -> Unit,
+    onDeleteBook: (String) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Ink)) {
         val desktop = maxWidth >= 780.dp
@@ -61,6 +66,9 @@ fun LibraryScreen(
                     desktop = desktop,
                     onBack = onBack,
                     onMakePrimary = { onMakeCoverPrimary(currentBook.id, it) },
+                    onAddEdition = { publisher, binding -> onAddEdition(currentBook.id, publisher, binding) },
+                    onAddCopy = { editionId -> onAddCopy(currentBook.id, editionId) },
+                    onDelete = { onDeleteBook(currentBook.id) },
                     modifier = Modifier.weight(1f),
                 )
             } else {
@@ -68,6 +76,7 @@ fun LibraryScreen(
                     books = books,
                     desktop = desktop,
                     onOpenBook = onOpenBook,
+                    onCreateBook = onCreateBook,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -108,9 +117,11 @@ private fun LibraryOverview(
     books: List<LibraryBook>,
     desktop: Boolean,
     onOpenBook: (String) -> Unit,
+    onCreateBook: (String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var search by remember { mutableStateOf("") }
+    var showAddDialog by remember { mutableStateOf(false) }
     val visible = books.filter { book ->
         val q = search.trim()
         q.isEmpty() ||
@@ -132,7 +143,11 @@ private fun LibraryOverview(
             color = LibraryColors.Muted,
             fontSize = 12.sp,
         )
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { showAddDialog = true }, modifier = Modifier.align(Alignment.End)) {
+            Text("+ Dodaj książkę")
+        }
+        Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             LibraryStatistic("Książki", books.size.toString(), Modifier.weight(1f))
             LibraryStatistic("Egzemplarze", books.sumOf { it.ownedCopyCount }.toString(), Modifier.weight(1f))
@@ -157,7 +172,7 @@ private fun LibraryOverview(
         Spacer(Modifier.height(10.dp))
         if (visible.isEmpty()) {
             Text(
-                "Nie znaleziono książek pasujących do wyszukiwania.",
+                if (books.isEmpty()) "Twoja biblioteka jest pusta. Dodaj pierwszą książkę." else "Nie znaleziono książek pasujących do wyszukiwania.",
                 color = LibraryColors.Muted,
             )
         } else {
@@ -172,6 +187,15 @@ private fun LibraryOverview(
                     LibraryBookCard(book = book, onClick = { onOpenBook(book.id) })
                 }
             }
+        }
+        if (showAddDialog) {
+            NewBookDialog(
+                onDismiss = { showAddDialog = false },
+                onSave = { title, author ->
+                    showAddDialog = false
+                    onCreateBook(title, author)
+                },
+            )
         }
     }
 }
@@ -233,12 +257,17 @@ private fun BookDetails(
     desktop: Boolean,
     onBack: () -> Unit,
     onMakePrimary: (String) -> Unit,
+    onAddEdition: (String, BookBinding) -> Unit,
+    onAddCopy: (String) -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var previewEditionId by remember(book.id) {
         mutableStateOf(book.primaryEdition?.id)
     }
     val preview = book.editions.firstOrNull { it.id == previewEditionId } ?: book.primaryEdition
+    var showEditionDialog by remember(book.id) { mutableStateOf(false) }
+    var showDeleteDialog by remember(book.id) { mutableStateOf(false) }
 
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -283,6 +312,8 @@ private fun BookDetails(
             color = LibraryColors.Muted,
             fontSize = 12.sp,
         )
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { showEditionDialog = true }) { Text("+ Dodaj wydanie") }
         Spacer(Modifier.height(14.dp))
 
         book.editions.forEach { edition ->
@@ -331,6 +362,12 @@ private fun BookDetails(
                             Text("Ustaw jako główną", fontSize = 11.sp)
                         }
                     }
+                    OutlinedButton(
+                        onClick = { onAddCopy(edition.id) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    ) {
+                        Text("+ Dodaj egzemplarz", fontSize = 11.sp)
+                    }
                 }
             }
         }
@@ -339,7 +376,38 @@ private fun BookDetails(
             color = LibraryColors.Muted,
             fontSize = 11.sp,
         )
+        Spacer(Modifier.height(18.dp))
+        OutlinedButton(onClick = { showDeleteDialog = true }) {
+            Text("Usuń książkę")
+        }
         Spacer(Modifier.height(24.dp))
+
+        if (showEditionDialog) {
+            NewEditionDialog(
+                onDismiss = { showEditionDialog = false },
+                onSave = { publisher, binding ->
+                    showEditionDialog = false
+                    onAddEdition(publisher, binding)
+                },
+            )
+        }
+        if (showDeleteDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteDialog = false },
+                title = { Text("Usunąć książkę?") },
+                text = { Text("Spowoduje to też usunięcie wszystkich wydań i egzemplarzy tej książki z lokalnej bazy.") },
+                confirmButton = {
+                    Button(onClick = {
+                        showDeleteDialog = false
+                        onDelete()
+                        onBack()
+                    }) { Text("Usuń") }
+                },
+                dismissButton = {
+                    OutlinedButton(onClick = { showDeleteDialog = false }) { Text("Anuluj") }
+                },
+            )
+        }
     }
 }
 
@@ -408,4 +476,88 @@ private fun BookCover(
             Text("◆", color = LibraryColors.Brass, fontSize = 12.sp)
         }
     }
+}
+
+
+@Composable
+private fun NewBookDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var author by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nowa książka") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    singleLine = true,
+                    label = { Text("Tytuł") },
+                )
+                OutlinedTextField(
+                    value = author,
+                    onValueChange = { author = it },
+                    singleLine = true,
+                    label = { Text("Autor") },
+                )
+                Text(
+                    "Powstanie pierwsze wydanie z jednym egzemplarzem. Możesz potem dodać kolejne wydania.",
+                    fontSize = 12.sp,
+                    color = LibraryColors.Muted,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = title.isNotBlank() && author.isNotBlank(),
+                onClick = { onSave(title.trim(), author.trim()) },
+            ) { Text("Zapisz") }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
+}
+
+@Composable
+private fun NewEditionDialog(
+    onDismiss: () -> Unit,
+    onSave: (String, BookBinding) -> Unit,
+) {
+    var publisher by remember { mutableStateOf("") }
+    var binding by remember { mutableStateOf(BookBinding.HARD) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nowe wydanie") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = publisher,
+                    onValueChange = { publisher = it },
+                    singleLine = true,
+                    label = { Text("Wydawnictwo (opcjonalnie)") },
+                )
+                Text("Rodzaj oprawy", color = LibraryColors.Paper)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(BookBinding.HARD, BookBinding.SOFT).forEach { option ->
+                        OutlinedButton(onClick = { binding = option }) {
+                            Text(
+                                (if (binding == option) "✓ " else "") + bindingLabel(option),
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "Nowe wydanie nie ma jeszcze egzemplarzy. Dodasz je w szczegółach.",
+                    fontSize = 12.sp,
+                    color = LibraryColors.Muted,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(publisher, binding) }) { Text("Dodaj") }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) { Text("Anuluj") }
+        },
+    )
 }

@@ -1,28 +1,32 @@
 # Biblioteka
 
-Prywatny katalog książek na **Androida i Windows**, budowany w Kotlin
-i Compose Multiplatform. Docelowo: praca offline z synchronizacją konta
-przez Supabase.
+Prywatny katalog książek na **Androida i Windows**. Kotlin + Compose
+Multiplatform, baza danych SQLite + SQLDelight; docelowo synchronizacja
+online przez Supabase.
 
-## Aktualny stan
+## M1.3 — lokalny zapis
 
-Pierwszy krok projektu (M1.1–M1.2) obejmuje ekran katalogu, motyw
-**Atrament i mosiądz** i obsługę wielu wydań, egzemplarzy oraz wyboru
-okładki głównej. Dostępne są **dane demonstracyjne w pamięci**.
-Nie ma jeszcze trwałego zapisu, prawdziwych okładek, logowania ani
-synchronizacji.
+- Ciemny motyw **Atrament i mosiądz**, adaptacyjny interfejs.
+- Dodawanie książek, wydań i dowolnej liczby egzemplarzy.
+- Szczegóły wszystkich wydań i wybór głównej okładki.
+- Trwały zapis w SQLite na obu platformach.
+- Wyszukiwanie po tytule, autorze i ISBN (formularz ISBN w M1.4).
+- Usuwanie książki z potwierdzeniem.
 
-Szczegóły, zakres oraz następne kroki: [docs/M1_FUNDAMENT.md](docs/M1_FUNDAMENT.md).
+**Uwaga:** każda instalacja przechowuje aktualnie swoją bazę lokalnie.
+**Android i Windows NIE synchronizują jeszcze danych.**
+Zdjęcia okładek nie są jeszcze ładowane; interfejs wyświetla stylizowane
+okładki zastępcze.
+
+Szczegóły implementacji: [docs/M1_3_SQLDELIGHT.md](docs/M1_3_SQLDELIGHT.md).
 
 ## Moduły
 
-- shared — wspólny UI, model i przyszła logika/repozytoria.
-- androidApp — uruchomienie na Androidzie.
-- desktopApp — uruchomienie na Windowsie przez JVM.
+- \`shared\` — modele, UI, repozytorium SQLDelight.
+- \`androidApp\` — aplikacja Android.
+- \`desktopApp\` — aplikacja JVM/Windows.
 
-## Uruchomienie (Windows)
-
-Wymagane: JDK zgodne z konfiguracją Gradle, Android SDK dla Androida.
+## Uruchomienie
 
 ~~~powershell
 .\gradlew.bat :desktopApp:run
@@ -30,5 +34,5 @@ Wymagane: JDK zgodne z konfiguracją Gradle, Android SDK dla Androida.
 .\gradlew.bat :shared:jvmTest
 ~~~
 
-Gradle i wersje bibliotek pochodzą z wygenerowanego szkieletu kreatora
-Kotlin Multiplatform. Projekt nie ma jeszcze skonfigurowanego CI.
+Kolejny moduł: rozbudowa edytora (ISBN, okładki i metadane), potem
+konto oraz synchronizacja Supabase.
