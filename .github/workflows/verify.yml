@@ -3,7 +3,7 @@ name: Verify Kotlin Multiplatform
 on:
   push:
     branches:
-      - feature/m1-local-database
+      - main
   pull_request:
 
 jobs:
@@ -21,8 +21,8 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: ''
-      - name: Install Android API 36
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Install Android API 37 (preview)
+        run: sdkmanager --channel=3 "platforms;android-37" "build-tools;36.0.0"
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Compile and test
