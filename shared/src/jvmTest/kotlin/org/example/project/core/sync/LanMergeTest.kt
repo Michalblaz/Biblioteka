@@ -119,4 +119,59 @@ class LanMergeTest {
             next.close()
         } finally { file.delete() }
     }
+    @Test
+    fun encryptedMediaEndpointTransfersImagesByUuid() = runBlocking {
+        val file = File.createTempFile("biblioteka-media-", ".db")
+        val originalRef = "cover:" + java.util.UUID.randomUUID().toString()
+        val newRef = "cover:" + java.util.UUID.randomUUID().toString()
+        val coverRoot = System.getenv("LOCALAPPDATA")
+            ?.takeIf { it.isNotBlank() }
+            ?.let { File(it, "Biblioteka/covers") }
+            ?: File(System.getProperty("user.home"), ".biblioteka/covers")
+        val host = open(file)
+        val service = createLanServer(host) ?: error("Missing desktop LAN host")
+        val original = ByteArray(16_001) { (it % 237).toByte() }
+        val incoming = ByteArray(25_001) { (it % 191).toByte() }
+        try {
+            org.example.project.core.media.saveSyncedLibraryImage(originalRef, original)
+            host.saveBook(
+                LibraryBook(
+                    id = "media", title = "Cover book", authors = listOf("A"),
+                    editions = listOf(BookEdition(id = "media-ed", coverUrl = originalRef)),
+                    primaryEditionId = "media-ed",
+                )
+            )
+            service.start()
+            val getReply = decodeLanMediaPacket(
+                requestLanMediaExchange(
+                    "127.0.0.1", service.secret,
+                    encodeLanMediaPacket(LanMediaPacket("get", originalRef))
+                )
+            )
+            assertEquals("ok", getReply.action)
+            assertTrue(original.contentEquals(getReply.bytes))
+
+            host.updateEdition(
+                "media",
+                host.books.value.single().editions.single().copy(coverUrl = newRef),
+            )
+            val putReply = decodeLanMediaPacket(
+                requestLanMediaExchange(
+                    "127.0.0.1", service.secret,
+                    encodeLanMediaPacket(LanMediaPacket("put", newRef, incoming))
+                )
+            )
+            assertEquals("ok", putReply.action)
+            assertTrue(incoming.contentEquals(
+                org.example.project.core.media.readLibraryImage(newRef)
+            ))
+        } finally {
+            service.stop()
+            host.close()
+            file.delete()
+            File(coverRoot, originalRef.removePrefix("cover:") + ".img").delete()
+            File(coverRoot, newRef.removePrefix("cover:") + ".img").delete()
+        }
+    }
+
 }
