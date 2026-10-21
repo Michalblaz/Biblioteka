@@ -39,3 +39,9 @@ Android:
 
 Zamknij aplikację, uruchom ją ponownie i zweryfikuj, że wpisane
 książki, liczba wydań i egzemplarzy oraz okładka główna pozostały.
+
+## Android SDK
+
+Do automatycznej kompilacji używamy compileSdk/targetSdk 36 zamiast 37,
+ponieważ na runnerze GitHub Actions pakiet platformy 37 nie był dostępny.
+Minimum Android pozostaje na poziomie SDK 24.
