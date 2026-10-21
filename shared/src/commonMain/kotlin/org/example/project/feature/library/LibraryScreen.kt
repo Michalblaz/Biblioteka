@@ -56,10 +56,11 @@ import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.isValidIsbn
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.LibraryBook
+import org.example.project.core.model.formatLoanDate
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.ReadingStatus
 
-private enum class CatalogSection { ALL, WISHLIST, READING }
+private enum class CatalogSection { ALL, WISHLIST, READING, LOANS }
 private enum class CatalogSort { TITLE, AUTHOR, COPIES }
 @Composable
 fun LibraryScreen(
@@ -69,6 +70,8 @@ fun LibraryScreen(
     onBack: () -> Unit,
     onMakeCoverPrimary: (String, String) -> Unit,
     onUpdateTracking: (String, BookTracking) -> Unit,
+    onLendCopy: (String, String, String, Int?, String) -> Unit,
+    onReturnLoan: (String, String) -> Unit,
     onAddBook: (BookFormData) -> Unit,
     onUpdateBook: (String, BookFormData) -> Unit,
     onDeleteBook: (String) -> Unit,
@@ -93,6 +96,10 @@ fun LibraryScreen(
                     onBack = onBack,
                     onMakePrimary = { onMakeCoverPrimary(currentBook.id, it) },
                     onUpdateTracking = { onUpdateTracking(currentBook.id, it) },
+                    onLendCopy = { copyId, borrower, days, note ->
+                        onLendCopy(currentBook.id, copyId, borrower, days, note)
+                    },
+                    onReturnLoan = { loanId -> onReturnLoan(currentBook.id, loanId) },
                     onUpdateBook = { changes -> onUpdateBook(currentBook.id, changes) },
                     onDeleteBook = { onDeleteBook(currentBook.id); onBack() },
                     onAddEdition = { changes -> onAddEdition(currentBook.id, changes) },
@@ -131,6 +138,7 @@ private fun LibrarySidebar(
             CatalogSection.ALL to "▦  Moja biblioteka",
             CatalogSection.WISHLIST to "☆  Lista życzeń",
             CatalogSection.READING to "◷  Aktualnie czytam",
+            CatalogSection.LOANS to "⇄  Wypożyczenia",
         ).forEach { (value, label) ->
             Text(
                 label,
@@ -145,7 +153,6 @@ private fun LibrarySidebar(
         Spacer(Modifier.height(14.dp))
         Text("Serie i kolekcje · w planach", color = LibraryColors.Muted, fontSize = 12.sp)
         Spacer(Modifier.height(14.dp))
-        Text("Wypożyczenia · w planach", color = LibraryColors.Muted, fontSize = 12.sp)
         Spacer(Modifier.weight(1f))
         Text("M2 • czytanie i życzenia", color = LibraryColors.Muted, fontSize = 11.sp)
     }
@@ -180,6 +187,7 @@ private fun LibraryOverview(
             CatalogSection.ALL -> true
             CatalogSection.WISHLIST -> book.tracking.isWishlisted
             CatalogSection.READING -> book.tracking.readingStatus == ReadingStatus.READING
+            CatalogSection.LOANS -> book.activeLoans.isNotEmpty()
         }
         val q = search.trim()
         val matchesText = q.isEmpty() ||
@@ -207,6 +215,7 @@ private fun LibraryOverview(
                 CatalogSection.ALL -> "Moja biblioteka"
                 CatalogSection.WISHLIST -> "Lista życzeń"
                 CatalogSection.READING -> "Aktualnie czytam"
+                CatalogSection.LOANS -> "Aktywne wypożyczenia"
             },
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.SemiBold,
@@ -237,6 +246,7 @@ private fun LibraryOverview(
                     CatalogSection.ALL to "Wszystkie",
                     CatalogSection.WISHLIST to "Życzenia",
                     CatalogSection.READING to "Czytam",
+                    CatalogSection.LOANS to "Pożyczone",
                 ).forEach { (value, label) ->
                     FilterChip(selected = section == value, onClick = { onSection(value) },
                         label = { Text(label) })
@@ -335,6 +345,19 @@ private fun LibraryBookCard(book: LibraryBook, onClick: () -> Unit) {
             color = LibraryColors.Muted,
             fontSize = 11.sp,
         )
+        if (book.activeLoans.isNotEmpty()) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                book.activeLoans.joinToString(" • ") { loan ->
+                    "⇄ " + loan.borrower +
+                        (loan.dueAtMillis?.let { " · do " + formatLoanDate(it) } ?: "")
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = LibraryColors.Brass,
+                fontSize = 11.sp,
+            )
+        }
         if (book.tracking.isWishlisted || book.tracking.readingStatus != ReadingStatus.UNREAD) {
             Spacer(Modifier.height(5.dp))
             Text(
@@ -368,6 +391,8 @@ private fun BookDetails(
     onBack: () -> Unit,
     onMakePrimary: (String) -> Unit,
     onUpdateTracking: (BookTracking) -> Unit,
+    onLendCopy: (String, String, Int?, String) -> Unit,
+    onReturnLoan: (String) -> Unit,
     onUpdateBook: (BookFormData) -> Unit,
     onDeleteBook: () -> Unit,
     onAddEdition: (EditionFormData) -> Unit,
@@ -417,7 +442,7 @@ private fun BookDetails(
     if (deletingBook) {
         ConfirmDeleteDialog(
             title = "Usunąć książkę?",
-            body = "Książka „" + book.title + "” i wszystkie jej wydania oraz " + book.copies.size + " egzemplarzy zostaną usunięte. Tej operacji nie można cofnąć.",
+            body = "Książka „" + book.title + "” wraz z wydaniami, egzemplarzami i historią wypożyczeń zostanie usunięta. Najpierw trzeba zakończyć aktywne wypożyczenia.",
             onDismiss = { deletingBook = false },
             onConfirm = {
                 deletingBook = false
@@ -440,7 +465,7 @@ private fun BookDetails(
     if (deletingEdition != null) {
         ConfirmDeleteDialog(
             title = "Usunąć wydanie?",
-            body = "To wydanie wraz z " + book.copiesForEdition(deletingEdition.id) + " egzemplarzami zostanie usunięte. Pozostałe wydania nie ulegną zmianie.",
+            body = "To wydanie, jego egzemplarze i ich historia wypożyczeń zostaną usunięte. Aktywne wypożyczenia muszą być wcześniej zakończone.",
             onDismiss = { deletingEditionId = null },
             onConfirm = {
                 deletingEditionId = null
@@ -452,7 +477,7 @@ private fun BookDetails(
     if (deletingCopy != null) {
         ConfirmDeleteDialog(
             title = "Usunąć egzemplarz?",
-            body = "Wybrany egzemplarz zostanie trwale usunięty z lokalnego katalogu. Pozostałe egzemplarze i wydania zostaną zachowane.",
+            body = "Egzemplarz i jego historia wypożyczeń zostaną usunięte z katalogu. Nie można usuwać wypożyczonego egzemplarza.",
             onDismiss = { deletingCopyId = null },
             onConfirm = {
                 deletingCopyId = null
@@ -505,6 +530,8 @@ private fun BookDetails(
 
         Spacer(Modifier.height(26.dp))
         ReadingTracker(book.tracking, onUpdateTracking)
+        Spacer(Modifier.height(24.dp))
+        LoanPanel(book = book, onLend = onLendCopy, onReturn = onReturnLoan)
         Spacer(Modifier.height(24.dp))
         Text(
             "Wydania i okładki (" + book.editions.size + ")",
