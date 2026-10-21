@@ -14,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
@@ -51,7 +53,7 @@ actual suspend fun readLibraryImage(location: String): ByteArray? = withContext(
             connection.setRequestProperty("User-Agent", "Biblioteka/0.1 (https://github.com/Michalblaz/Biblioteka)")
             try {
                 if (connection.responseCode != 200 || (connection.contentLengthLong > MAX_IMAGE_BYTES)) null
-                else connection.inputStream.use { it.readNBytes(MAX_IMAGE_BYTES + 1) }
+                else connection.inputStream.use { it.readLimited(MAX_IMAGE_BYTES) }
                     .takeIf { it.size in 1..MAX_IMAGE_BYTES }
             } finally {
                 connection.disconnect()
@@ -112,4 +114,17 @@ actual fun rememberLibraryIsbnScanner(
                 onError(e.message ?: "Nie udało się uruchomić skanera. Sprawdź Usługi Google Play.")
             }
     }
+}
+
+
+private fun InputStream.readLimited(max: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val read = read(buffer)
+        if (read < 0) break
+        require(out.size() + read <= max) { "Zdjęcie jest zbyt duże (maks. 8 MB)" }
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
 }
