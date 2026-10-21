@@ -153,6 +153,7 @@ private fun LibraryOverview(
     if (addingBook) {
         BookEditorDialog(
             initial = null,
+            defaultWishlist = section == CatalogSection.WISHLIST,
             onDismiss = { addingBook = false },
             onSave = {
                 onAddBook(it)
@@ -287,6 +288,7 @@ private fun BookDetails(
     desktop: Boolean,
     onBack: () -> Unit,
     onMakePrimary: (String) -> Unit,
+    onUpdateTracking: (BookTracking) -> Unit,
     onUpdateBook: (BookFormData) -> Unit,
     onDeleteBook: () -> Unit,
     onAddEdition: (EditionFormData) -> Unit,
@@ -423,6 +425,8 @@ private fun BookDetails(
         }
 
         Spacer(Modifier.height(26.dp))
+        ReadingTracker(book.tracking, onUpdateTracking)
+        Spacer(Modifier.height(24.dp))
         Text(
             "Wydania i okładki (" + book.editions.size + ")",
             style = MaterialTheme.typography.titleLarge,
@@ -618,6 +622,7 @@ private fun BookCover(
 @Composable
 private fun BookEditorDialog(
     initial: BookFormData?,
+    defaultWishlist: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (BookFormData) -> Unit,
 ) {
@@ -630,6 +635,7 @@ private fun BookEditorDialog(
     var year by remember(initial) { mutableStateOf(initial?.publicationYear?.toString().orEmpty()) }
     var binding by remember(initial) { mutableStateOf(initial?.binding ?: BookBinding.UNKNOWN) }
     var coverUrl by remember(initial) { mutableStateOf(initial?.coverUrl) }
+    var wishlistOnly by remember(initial) { mutableStateOf(initial?.wishlistOnly ?: defaultWishlist) }
     val validIsbn = isValidIsbn(isbn)
     val validYear = year.isBlank() || (year.toIntOrNull()?.let { it in 1450..2100 } == true)
     val valid = title.isNotBlank() && validIsbn && validYear
@@ -643,6 +649,13 @@ private fun BookEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("Książka", style = MaterialTheme.typography.titleMedium)
+                if (initial == null) {
+                    FilterChip(
+                        selected = wishlistOnly,
+                        onClick = { wishlistOnly = !wishlistOnly },
+                        label = { Text("Lista życzeń — bez dodawania egzemplarza") },
+                    )
+                }
                 OutlinedTextField(
                     value = title, onValueChange = { title = it },
                     label = { Text("Tytuł *") }, singleLine = true,
@@ -727,6 +740,7 @@ private fun BookEditorDialog(
                             publicationYear = year.toIntOrNull(),
                             binding = binding,
                             coverUrl = coverUrl,
+                            wishlistOnly = wishlistOnly,
                         )
                     )
                 },
@@ -960,4 +974,130 @@ private fun CoverPickerSection(
     if (message != null) {
         Text(message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
     }
+}
+
+
+@Composable
+private fun ReadingTracker(
+    tracking: BookTracking,
+    onChange: (BookTracking) -> Unit,
+) {
+    var editingProgress by remember { mutableStateOf(false) }
+    if (editingProgress) {
+        ReadingProgressDialog(
+            current = tracking,
+            onDismiss = { editingProgress = false },
+            onSave = {
+                onChange(it)
+                editingProgress = false
+            },
+        )
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(LibraryColors.Panel).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Czytanie i lista życzeń", style = MaterialTheme.typography.titleLarge,
+            color = LibraryColors.Paper)
+        FilterChip(
+            selected = tracking.isWishlisted,
+            onClick = { onChange(tracking.copy(isWishlisted = !tracking.isWishlisted)) },
+            label = { Text(if (tracking.isWishlisted) "☆ Na liście życzeń" else "+ Dodaj do życzeń") },
+        )
+        Text("Status czytania", color = LibraryColors.Muted, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                ReadingStatus.UNREAD to "Nieczytana",
+                ReadingStatus.READING to "Czytam",
+                ReadingStatus.FINISHED to "Przeczytana",
+                ReadingStatus.ABANDONED to "Odłożona",
+            ).forEach { (state, label) ->
+                FilterChip(
+                    selected = tracking.readingStatus == state,
+                    onClick = { onChange(tracking.copy(readingStatus = state)) },
+                    label = { Text(label) },
+                )
+            }
+        }
+        val progress = tracking.progressPercent
+        Text(
+            if (progress == null) "Postęp: brak liczby stron"
+            else "Postęp: " + tracking.currentPage + " / " + tracking.totalPages + " stron (" + progress + "%)",
+            color = LibraryColors.Paper,
+            fontSize = 13.sp,
+        )
+        if (progress != null) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { (progress / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Text("Ocena: " + if (tracking.rating == 0) "brak" else "★".repeat(tracking.rating),
+            color = LibraryColors.Brass, fontSize = 13.sp)
+        OutlinedButton(onClick = { editingProgress = true }) {
+            Text("Edytuj strony i ocenę")
+        }
+    }
+}
+
+@Composable
+private fun ReadingProgressDialog(
+    current: BookTracking,
+    onDismiss: () -> Unit,
+    onSave: (BookTracking) -> Unit,
+) {
+    var page by remember { mutableStateOf(current.currentPage.toString()) }
+    var total by remember { mutableStateOf(
+        if (current.totalPages == 0) "" else current.totalPages.toString()
+    ) }
+    var rating by remember { mutableStateOf(current.rating) }
+    val pageInt = page.toIntOrNull()
+    val totalInt = if (total.isBlank()) 0 else total.toIntOrNull()
+    val valid = pageInt != null && pageInt >= 0 && totalInt != null &&
+        totalInt >= 0 && (totalInt == 0 && pageInt == 0 || totalInt > 0 && pageInt <= totalInt)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Postęp czytania") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = page,
+                    onValueChange = { page = it },
+                    label = { Text("Aktualna strona") },
+                    singleLine = true, isError = !valid,
+                )
+                OutlinedTextField(
+                    value = total,
+                    onValueChange = { total = it },
+                    label = { Text("Łączna liczba stron") },
+                    singleLine = true, isError = !valid,
+                )
+                Text("Ocena (opcjonalnie)", color = LibraryColors.Paper)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (0..5).forEach { star ->
+                        FilterChip(
+                            selected = rating == star,
+                            onClick = { rating = star },
+                            label = { Text(if (star == 0) "Brak" else star.toString() + " ★") },
+                        )
+                    }
+                }
+                if (!valid) {
+                    Text("Strona musi być nieujemna i nie może przekraczać całkowitej liczby stron.",
+                        color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (pageInt != null && totalInt != null) {
+                    onSave(current.copy(currentPage = pageInt, totalPages = totalInt, rating = rating))
+                }
+            }, enabled = valid) { Text("Zapisz") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
+    )
 }

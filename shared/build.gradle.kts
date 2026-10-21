@@ -35,14 +35,11 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.sqldelight.androidDriver)
-            implementation(libs.androidx.activity.compose)
-            implementation(libs.google.codeScanner)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
         commonMain.dependencies {
             implementation(libs.sqldelight.runtime)
-            implementation(libs.kotlinx.serializationJson)
             implementation(libs.kotlinx.coroutinesCore)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

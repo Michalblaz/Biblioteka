@@ -24,6 +24,7 @@ import org.example.project.core.model.BookFormData
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.LibraryBook
+import org.example.project.core.model.BookTracking
 import org.example.project.feature.library.LibraryScreen
 
 @Composable
@@ -56,6 +57,9 @@ fun App(repository: LibraryRepository) {
             openBookId = openBookId,
             onOpenBook = { openBookId = it },
             onBack = { openBookId = null },
+            onUpdateTracking = { bookId, tracking ->
+                save { repository.setTracking(bookId, tracking) }
+            },
             onMakeCoverPrimary = { bookId, editionId ->
                 save { repository.setPrimaryEdition(bookId, editionId) }
             },
@@ -78,8 +82,10 @@ fun App(repository: LibraryRepository) {
                             coverUrl = form.coverUrl,
                         ),
                     ),
-                    copies = listOf(BookCopy(id = newRecordId(), editionId = editionId)),
+                    copies = if (form.wishlistOnly) emptyList()
+                        else listOf(BookCopy(id = newRecordId(), editionId = editionId)),
                     primaryEditionId = editionId,
+                    tracking = BookTracking(isWishlisted = form.wishlistOnly),
                 )
                 save {
                     val stored = keepCover(form.coverUrl)

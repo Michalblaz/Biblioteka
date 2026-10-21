@@ -1,39 +1,27 @@
 # Biblioteka
 
-Prywatny katalog książek na **Androida i Windows**, Kotlin i Compose Multiplatform.
-Docelowo: konto i synchronizacja z Supabase.
+Prywatny katalog książek Android + Windows (Kotlin Compose Multiplatform).
+Motyw Atrament i mosiądz.
 
-## Aktualny stan — M1.5
+## M2 — czytanie i lista życzeń
+- Katalog książek, wydania, okładki, fizyczne egzemplarze, edycja i usuwanie.
+- Import metadanych po ISBN przez Open Library i skanowanie Android (Google Play Services).
+- Lista życzeń, także dla książek bez posiadanego egzemplarza.
+- Status czytania: nieczytana, czytam, przeczytana, odłożona.
+- Postęp w stronach i procentach, ocena 0–5.
+- Filtrowanie i sortowanie w katalogu.
+- SQLite/SQLDelight z migracją v1 → v2 (dotychczasowe wpisy zostają).
 
-- Wspólny motyw **Atrament i mosiądz**.
-- Lokalna baza SQLite/SQLDelight z książkami, wydaniami i egzemplarzami.
-- Dodawanie/edycja/usuwanie książek i osobnych wydań.
-- **Prawdziwe okładki:** wybór obrazów z dysku na Windows lub galerii na Androidzie,
-  przegląd różnych wydań i wybór głównej okładki.
-- **Import po ISBN:** pobieranie sugestii z Open Library i możliwość poprawienia danych.
-- **Skanowanie kodu książki:** Android z Usługami Google Play; Windows obsługuje ręczny
-  ISBN albo skaner USB wprowadzający cyfry jak klawiatura.
-- Okładki z Internetu są lokalnie zapisywane przy dodaniu/edytowaniu, jeżeli
-  pobieranie się powiedzie.
+W planie: wypożyczenia, kolekcje, logowanie i synchronizacja Android–Windows.
 
-**Nadal brakuje:** logowania, synchronizacji urządzeń, kosza i osobnych danych
-wypożyczeń; pokrycie polskich ISBN i dostępność prawidłowych okładek jest zmienne.
+Dokumentacja: [M2](docs/M2_CZYTANIE_I_ZYCZENIA.md).
 
-Dokumentacja: [okładki/ISBN](docs/M1_5_OKLADKI_ISBN.md),
-[edycja](docs/M1_4_EDYCJA.md).
+Windows (JDK 21, Android SDK, Gradle Wrapper):
 
-## Moduły
+    git checkout main
+    git pull origin main
+    .\gradlew.bat :desktopApp:run
 
-- shared — wspólny UI, modele, lokalne repozytorium.
-- androidApp — aplikacja na Androida.
-- desktopApp — aplikacja Windows/JVM.
+Android:
 
-## Uruchamianie (Windows, JDK 21)
-
-~~~powershell
-.\gradlew.bat :desktopApp:run
-.\gradlew.bat :androidApp:assembleDebug
-.\gradlew.bat :shared:jvmTest
-~~~
-
-Utworzone wcześniej dane w biblioteka.db nie wymagają migracji.
+    .\gradlew.bat :androidApp:assembleDebug

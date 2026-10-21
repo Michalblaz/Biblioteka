@@ -2,6 +2,7 @@ package org.example.project.core.database
 
 import kotlinx.coroutines.flow.StateFlow
 import org.example.project.core.model.LibraryBook
+import org.example.project.core.model.BookTracking
 import org.example.project.core.model.BookEdition
 import org.example.project.core.model.BookFormData
 
@@ -15,6 +16,7 @@ interface LibraryRepository {
     suspend fun updateEdition(bookId: String, edition: BookEdition)
     suspend fun deleteEdition(bookId: String, editionId: String)
     suspend fun deleteCopy(bookId: String, copyId: String)
+    suspend fun setTracking(bookId: String, tracking: BookTracking)
     suspend fun deleteBook(bookId: String)
     suspend fun setPrimaryEdition(bookId: String, editionId: String)
     suspend fun refresh()
