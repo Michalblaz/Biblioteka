@@ -129,7 +129,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                         publisher = changes.publisher.trim().ifBlank { null },
                         publication_year = changes.publicationYear?.toLong(),
                         binding = changes.binding.name,
-                        cover_url = edition.coverUrl,
+                        cover_url = changes.coverUrl,
                         placeholder_style = edition.placeholderStyle.name,
                         id = edition.id,
                         book_id = bookId,

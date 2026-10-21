@@ -15,6 +15,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.example.project.core.database.LibraryRepository
 import org.example.project.core.database.newRecordId
+import org.example.project.core.media.readLibraryImage
+import org.example.project.core.media.saveLibraryImage
 import org.example.project.core.designsystem.BibliotekaTheme
 import org.example.project.core.model.BookCopy
 import org.example.project.core.model.BookEdition
@@ -39,6 +41,13 @@ fun App(repository: LibraryRepository) {
                 error = e.message ?: "Nie udało się zapisać zmian."
             }
         }
+    }
+
+    // Download Open Library covers when saving so they remain available offline.
+    suspend fun keepCover(url: String?): String? {
+        if (url == null || !url.startsWith("https://covers.openlibrary.org/b/")) return url
+        val image = readLibraryImage(url) ?: return url
+        return runCatching { saveLibraryImage(image) }.getOrDefault(url)
     }
 
     BibliotekaTheme {
@@ -66,15 +75,25 @@ fun App(repository: LibraryRepository) {
                             isbn13 = form.isbn.ifBlank { null },
                             publicationYear = form.publicationYear,
                             binding = form.binding,
+                            coverUrl = form.coverUrl,
                         ),
                     ),
                     copies = listOf(BookCopy(id = newRecordId(), editionId = editionId)),
                     primaryEditionId = editionId,
                 )
-                save { repository.saveBook(book) }
+                save {
+                    val stored = keepCover(form.coverUrl)
+                    repository.saveBook(
+                        book.copy(editions = book.editions.map { it.copy(coverUrl = stored) })
+                    )
+                }
             },
             onUpdateBook = { bookId, form ->
-                save { repository.updateBookWithPrimaryEdition(bookId, form) }
+                save {
+                    repository.updateBookWithPrimaryEdition(
+                        bookId, form.copy(coverUrl = keepCover(form.coverUrl))
+                    )
+                }
             },
             onDeleteBook = { bookId ->
                 save { repository.deleteBook(bookId) }
@@ -90,12 +109,13 @@ fun App(repository: LibraryRepository) {
                         isbn13 = form.isbn.ifBlank { null },
                         publicationYear = form.publicationYear,
                         binding = form.binding,
+                        coverUrl = form.coverUrl,
                         placeholderStyle = styles[book.editions.size % styles.size],
                     )
                     save {
                         repository.addEdition(
                             bookId,
-                            newEdition,
+                            newEdition.copy(coverUrl = keepCover(form.coverUrl)),
                             BookCopy(id = newRecordId(), editionId = editionId),
                         )
                     }
@@ -113,6 +133,7 @@ fun App(repository: LibraryRepository) {
                                 isbn13 = form.isbn.ifBlank { null },
                                 publicationYear = form.publicationYear,
                                 binding = form.binding,
+                                coverUrl = keepCover(form.coverUrl),
                             ),
                         )
                     }
