@@ -1,0 +1,79 @@
+CREATE TABLE books (
+ id TEXT NOT NULL PRIMARY KEY,
+ title TEXT NOT NULL,
+ description TEXT NOT NULL DEFAULT '',
+ series_name TEXT,
+ primary_edition_id TEXT,
+ updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE book_authors (
+ book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+ sort_order INTEGER NOT NULL,
+ author_name TEXT NOT NULL,
+ PRIMARY KEY (book_id, sort_order)
+);
+
+CREATE TABLE editions (
+ id TEXT NOT NULL PRIMARY KEY,
+ book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+ isbn13 TEXT,
+ publisher TEXT,
+ publication_year INTEGER,
+ binding TEXT NOT NULL,
+ cover_url TEXT,
+ placeholder_style TEXT NOT NULL
+);
+CREATE INDEX editions_by_book ON editions(book_id);
+
+CREATE TABLE copies (
+ id TEXT NOT NULL PRIMARY KEY,
+ edition_id TEXT NOT NULL REFERENCES editions(id) ON DELETE CASCADE,
+ ownership TEXT NOT NULL,
+ location TEXT,
+ lent_out INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX copies_by_edition ON copies(edition_id);
+
+selectAllBooks:
+SELECT id, title, description, series_name, primary_edition_id, updated_at
+FROM books ORDER BY title COLLATE NOCASE, id;
+
+selectAllAuthors:
+SELECT book_id, sort_order, author_name FROM book_authors ORDER BY book_id, sort_order;
+
+selectAllEditions:
+SELECT id, book_id, isbn13, publisher, publication_year, binding, cover_url, placeholder_style
+FROM editions ORDER BY rowid;
+
+selectAllCopies:
+SELECT id, edition_id, ownership, location, lent_out FROM copies ORDER BY rowid;
+
+upsertBook:
+INSERT OR REPLACE INTO books(id, title, description, series_name, primary_edition_id, updated_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+insertAuthor:
+INSERT INTO book_authors(book_id, sort_order, author_name) VALUES (?, ?, ?);
+
+insertEdition:
+INSERT INTO editions(id, book_id, isbn13, publisher, publication_year, binding, cover_url, placeholder_style)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+insertCopy:
+INSERT INTO copies(id, edition_id, ownership, location, lent_out) VALUES (?, ?, ?, ?, ?);
+
+deleteCopiesForBook:
+DELETE FROM copies WHERE edition_id IN (SELECT id FROM editions WHERE book_id = ?);
+
+deleteEditionsForBook:
+DELETE FROM editions WHERE book_id = ?;
+
+deleteAuthorsForBook:
+DELETE FROM book_authors WHERE book_id = ?;
+
+deleteBookById:
+DELETE FROM books WHERE id = ?;
+
+setPrimaryEdition:
+UPDATE books SET primary_edition_id = ?, updated_at = ? WHERE id = ?;
