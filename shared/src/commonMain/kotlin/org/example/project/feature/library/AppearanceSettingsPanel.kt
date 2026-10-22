@@ -28,6 +28,13 @@ import org.example.project.core.media.readLibraryImage
 import org.example.project.core.media.rememberLibraryCoverPicker
 import org.example.project.core.media.saveLibraryImage
 import org.example.project.core.settings.LibraryAppearance
+import org.example.project.core.database.LibraryRepository
+import org.example.project.core.backup.LibraryBackupArchive
+import org.example.project.core.backup.createLibraryBackupZip
+import org.example.project.core.backup.readLibraryBackupZip
+import org.example.project.core.backup.importLibraryBackup
+import org.example.project.core.backup.rememberLibraryBackupExporter
+import org.example.project.core.backup.rememberLibraryBackupImporter
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
 @Composable
@@ -59,11 +66,80 @@ internal fun AppearanceSettingsPanel(
     onChange: (LibraryAppearance) -> Unit,
     syncStatus: String,
     onSyncNow: () -> Unit,
+    repository: LibraryRepository,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf<String?>(null) }
+    var backupBusy by remember { mutableStateOf(false) }
+    var backupStatus by remember { mutableStateOf("") }
+    var pendingBackup by remember { mutableStateOf<LibraryBackupArchive?>(null) }
+
+    val exportToFile = rememberLibraryBackupExporter(
+        onSaved = { backupStatus = "Kopia zapisana pomyślnie." },
+        onError = { backupStatus = it },
+    )
+    val importFromFile = rememberLibraryBackupImporter(
+        onLoaded = { data ->
+            scope.launch {
+                backupBusy = true
+                try {
+                    val archive = withContext(Dispatchers.IO) { readLibraryBackupZip(data) }
+                    pendingBackup = archive
+                } catch (e: Exception) {
+                    backupStatus = e.message ?: "Nie można odczytać archiwum"
+                } finally {
+                    backupBusy = false
+                }
+            }
+        },
+        onError = { backupStatus = it },
+    )
+    if (pendingBackup != null) {
+        val archive = pendingBackup!!
+        AlertDialog(
+            onDismissRequest = { if (!backupBusy) pendingBackup = null },
+            title = { Text("Potwierdź import kopii") },
+            text = {
+                Text(
+                    "Archiwum zawiera " + archive.snapshot.books.size + " książek, " +
+                        archive.snapshot.collections.size + " półek oraz " +
+                        archive.images.size + " okładek. Import scala dane, a konflikty " +
+                        "z istniejącymi książkami pozostawia do rozstrzygnięcia. " +
+                        "Nie zastąpi całej bieżącej bazy. Kontynuować?"
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = !backupBusy, onClick = {
+                    backupBusy = true
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                importLibraryBackup(repository, archive)
+                            }
+                            backupStatus = "Dodano " + result.imported.importedBooks +
+                                " książek, " + result.imported.importedCollections +
+                                " półek; odtworzono " + result.imagesRestored +
+                                " plików. Konfliktów: " +
+                                (result.imported.conflictingTitles.size +
+                                 result.imported.conflictingCollections.size) + "."
+                        } catch (e: Exception) {
+                            backupStatus = e.message ?: "Nie udało się zaimportować kopii"
+                        } finally {
+                            backupBusy = false
+                            pendingBackup = null
+                        }
+                    }
+                }) { Text("Importuj") }
+            },
+            dismissButton = {
+                TextButton(enabled = !backupBusy, onClick = { pendingBackup = null }) {
+                    Text("Anuluj")
+                }
+            },
+        )
+    }
     val backgroundPicker = rememberLibraryCoverPicker(
         onPicked = { bytes ->
             scope.launch {
@@ -101,6 +177,38 @@ internal fun AppearanceSettingsPanel(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Text("Kopia zapasowa", style = MaterialTheme.typography.titleLarge,
+            color = LibraryColors.Paper)
+        Text("Zapisz lokalne książki, półki, wypożyczenia i okładki do archiwum ZIP. " +
+            "Nie zapisujemy haseł ani kluczy parowania. Import z inną biblioteką " +
+            "scala rekordy i nie nadpisuje konfliktów automatycznie.",
+            color = LibraryColors.Muted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = !backupBusy, onClick = {
+                backupBusy = true
+                scope.launch {
+                    try {
+                        val data = withContext(Dispatchers.IO) {
+                            createLibraryBackupZip(repository.exportSyncSnapshot())
+                        }
+                        exportToFile(data)
+                        backupStatus = "Wybierz miejsce zapisania archiwum ZIP."
+                    } catch (e: Exception) {
+                        backupStatus = e.message ?: "Nie można utworzyć archiwum"
+                    } finally {
+                        backupBusy = false
+                    }
+                }
+            }) { Text("Eksportuj ZIP") }
+            OutlinedButton(enabled = !backupBusy, onClick = importFromFile) {
+                Text("Importuj ZIP")
+            }
+        }
+        if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (backupStatus.isNotBlank()) {
+            Text(backupStatus, color = LibraryColors.Muted, fontSize = 12.sp)
+        }
+        HorizontalDivider()
         Text("Synchronizacja LAN", style = MaterialTheme.typography.titleLarge,
             color = LibraryColors.Paper)
         Row(verticalAlignment = Alignment.CenterVertically) {
