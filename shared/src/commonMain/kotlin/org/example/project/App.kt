@@ -4,6 +4,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -12,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
@@ -35,6 +38,7 @@ import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.BookTracking
 import org.example.project.feature.library.LibraryScreen
 import org.example.project.feature.library.LanSyncDialog
+import org.example.project.core.sync.syncTrustedLanComputerOnce
 
 @Composable
 fun App(repository: LibraryRepository) {
@@ -46,6 +50,41 @@ fun App(repository: LibraryRepository) {
     var openBookId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var syncOpen by remember { mutableStateOf(false) }
+    var autoSyncStatus by remember { mutableStateOf("") }
+    var syncing by remember { mutableStateOf(false) }
+
+    suspend fun performAutoSync() {
+        if (syncing || syncOpen) return
+        syncing = true
+        autoSyncStatus = "Sprawdzam sparowany komputer..."
+        try {
+            val result = withContext(Dispatchers.IO) {
+                syncTrustedLanComputerOnce(repository)
+            }
+            autoSyncStatus = if (result == null) "Nie ma jeszcze sparowanego komputera."
+                else "Połączono: " + result.host + " • nowych książek: " +
+                    result.importedBooks + " • zmian: " + result.updatedBooks +
+                    " • zmian półek: " + result.updatedCollections +
+                    " • pobranych okładek: " + result.downloadedCovers +
+                    (if (result.conflicts + result.collectionConflicts > 0)
+                        " • konflikty do sprawdzenia: " +
+                            (result.conflicts + result.collectionConflicts) else "")
+        } catch (e: Exception) {
+            autoSyncStatus = "Nie udało się połączyć z komputerem. " +
+                (e.message ?: "Sprawdź Wi-Fi i serwer LAN.")
+        } finally {
+            syncing = false
+        }
+    }
+
+    LaunchedEffect(appearance.autoLanSync, syncOpen, repository) {
+        if (appearance.autoLanSync && !syncOpen) {
+            while (isActive) {
+                performAutoSync()
+                delay(300_000)
+            }
+        }
+    }
 
     fun save(operation: suspend () -> Unit) {
         scope.launch {
@@ -70,6 +109,8 @@ fun App(repository: LibraryRepository) {
             books = books,
             collections = collections,
             appearance = appearance,
+            autoSyncStatus = autoSyncStatus,
+            onSyncNow = { scope.launch { performAutoSync() } },
             onUpdateAppearance = { next ->
                 appearance = next
                 save {

@@ -57,6 +57,8 @@ internal fun UserAppearanceImage(
 internal fun AppearanceSettingsPanel(
     appearance: LibraryAppearance,
     onChange: (LibraryAppearance) -> Unit,
+    syncStatus: String,
+    onSyncNow: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -99,6 +101,27 @@ internal fun AppearanceSettingsPanel(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Text("Synchronizacja LAN", style = MaterialTheme.typography.titleLarge,
+            color = LibraryColors.Paper)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = appearance.autoLanSync,
+                onCheckedChange = { onChange(appearance.copy(autoLanSync = it)) },
+            )
+            Text("Automatycznie synchronizuj ze sparowanym komputerem",
+                color = LibraryColors.Paper, fontSize = 13.sp)
+        }
+        Text(
+            "Gdy Biblioteka jest otwarta, sprawdzi sparowany komputer na początku i co 5 minut. " +
+                "Komputer musi mieć uruchomioną Bibliotekę i włączony serwer LAN. " +
+                "To nie jest synchronizacja działająca w tle po zamknięciu aplikacji.",
+            fontSize = 12.sp, color = LibraryColors.Muted,
+        )
+        OutlinedButton(onClick = onSyncNow) { Text("Sprawdź sparowany komputer teraz") }
+        if (syncStatus.isNotBlank()) {
+            Text(syncStatus, fontSize = 12.sp, color = LibraryColors.Muted)
+        }
+        HorizontalDivider()
         Text("Motyw kolorystyczny", style = MaterialTheme.typography.titleLarge, color = LibraryColors.Paper)
         Text(
             "Zmiany widoczne od razu w całej aplikacji. Motyw i grafiki zapisują się lokalnie na tym urządzeniu.",

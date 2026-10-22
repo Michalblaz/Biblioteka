@@ -1,0 +1,4 @@
+CREATE TABLE sync_collection_baselines (
+  collection_id TEXT NOT NULL PRIMARY KEY,
+  content_hash TEXT NOT NULL
+);

@@ -15,6 +15,7 @@ import org.example.project.core.model.BookCollection
 import org.example.project.core.sync.SyncSnapshot
 import org.example.project.core.sync.SyncImportResult
 import org.example.project.core.sync.bookSyncFingerprint
+import org.example.project.core.sync.collectionFingerprint
 import org.example.project.core.sync.SyncDeletion
 import org.example.project.core.sync.SyncResolution
 import org.example.project.core.sync.SyncConflict
@@ -35,6 +36,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
     private val loanQueries = database.loansQueries
     private val shelfQueries = database.collectionsQueries
     private val syncQueries = database.syncStateQueries
+    private val collectionSyncQueries = database.syncCollectionStateQueries
     private val conflictQueries = database.syncConflictQueries
     private val lock = Mutex()
     private val items = MutableStateFlow(readAll())
@@ -282,6 +284,11 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 }
             ) { "Kolizja identyfikatorów wydań, kopii lub wypożyczeń" }
 
+            val shelfBaselines = collectionSyncQueries.selectCollectionBaselines()
+                .executeAsList().associate { it.collection_id to it.content_hash }
+            val shelfUpdates = mutableListOf<BookCollection>()
+            val shelfAgreed = mutableMapOf<String, String>()
+            val shelfConflicts = mutableListOf<String>()
             var addedCollections = 0
             database.transaction {
                 val mapping = mutableMapOf<String, String>()
@@ -292,6 +299,25 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                     val existing = byId[remote.id] ?: byName[remote.name.lowercase()]
                     if (existing != null) {
                         mapping[remote.id] = existing.id
+                        if (existing.id == remote.id) {
+                            val localHash = collectionFingerprint(existing)
+                            val remoteHash = collectionFingerprint(remote)
+                            val base = shelfBaselines[existing.id]
+                            when {
+                                localHash == remoteHash -> shelfAgreed[existing.id] = localHash
+                                base != null && base == localHash -> {
+                                    val collision = byName[remote.name.lowercase()]
+                                    if (collision == null || collision.id == existing.id) {
+                                        shelfUpdates += remote
+                                        byName.remove(existing.name.lowercase())
+                                        byName[remote.name.lowercase()] = remote
+                                        shelfAgreed[existing.id] = remoteHash
+                                    } else shelfConflicts += remote.name
+                                }
+                                base != null && base == remoteHash -> Unit
+                                else -> shelfConflicts += remote.name
+                            }
+                        }
                     } else {
                         val sanitized = remote.copy(
                             name = remote.name.take(100),
@@ -304,8 +330,15 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                         byId[sanitized.id] = sanitized
                         byName[sanitized.name.lowercase()] = sanitized
                         mapping[remote.id] = sanitized.id
+                        shelfAgreed[remote.id] = collectionFingerprint(sanitized)
                         addedCollections++
                     }
+                }
+                shelfUpdates.forEach { remote ->
+                    shelfQueries.updateCollection(remote.name, remote.description, remote.id)
+                }
+                shelfAgreed.forEach { (id, hash) ->
+                    collectionSyncQueries.upsertCollectionBaseline(id, hash)
                 }
                 toDelete.forEach { deletion ->
                     deleteStoredBookRows(deletion.bookId)
@@ -367,6 +400,8 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
             SyncImportResult(
                 importedBooks = toAdd.size,
                 importedCollections = addedCollections,
+                updatedCollections = shelfUpdates.size,
+                conflictingCollections = shelfConflicts.distinct(),
                 skippedExistingBooks = snapshot.books.size - toAdd.size - toUpdate.size,
                 updatedBooks = toUpdate.size,
                 conflictingTitles = conflicts.distinct(),
@@ -762,6 +797,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
         lock.withLock {
             require(shelves.value.any { it.id == collectionId }) { "Nie znaleziono półki" }
             database.transaction {
+                collectionSyncQueries.deleteCollectionBaseline(collectionId)
                 shelfQueries.deleteMembershipForCollection(collectionId)
                 shelfQueries.deleteCollection(collectionId)
             }

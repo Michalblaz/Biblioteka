@@ -1,5 +1,14 @@
 # Biblioteka
 
+## M7 — lepsze ISBN i automatyczne LAN
+- Wybór pasującego wydania i okładki spośród wyników Open Library i Google Books.
+- Ochrona przed myleniem polskiego ISBN z angielską edycją.
+- Synchronizacja zmian nazw i opisów istniejących półek.
+- Opcjonalne automatyczne synchronizowanie ze sparowanym komputerem,
+  kiedy Biblioteka jest otwarta, co 5 minut.
+- Instrukcja: docs/M7_ISBN_SYNC.md
+
+
 Prywatny katalog książek na Android i Windows (Kotlin / Compose Multiplatform).
 Motyw Atrament i mosiądz; offline-first SQLite.
 
