@@ -341,8 +341,8 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                                     "Półki: " + imported.updatedCollections +
                                     " zaktualizowanych lokalnie, " +
                                     reply.serverUpdatedCollections + " na komputerze. " +
-                                    if (shelfConflicts.isEmpty()) ""
-                                    else "Konflikty półek: " + shelfConflicts.joinToString(", ") + ". " +
+                                    (if (shelfConflicts.isEmpty()) "" else
+                                        "Konflikty półek: " + shelfConflicts.joinToString(", ") + ". ") +
                                     "Okładki: wysłano " + media.uploaded + ", pobrano " +
                                     media.downloaded + ", nieudane " + media.failed + ". " +
                                     if (conflicts.isEmpty()) "Brak konfliktów."
