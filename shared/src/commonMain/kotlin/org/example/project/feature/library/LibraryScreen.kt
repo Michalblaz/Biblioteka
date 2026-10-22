@@ -64,7 +64,7 @@ import org.example.project.core.model.formatLoanDate
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.ReadingStatus
 
-private enum class CatalogSection { ALL, WISHLIST, READING, LOANS, SERIES, COLLECTIONS, SETTINGS }
+private enum class CatalogSection { ALL, WISHLIST, READING, LOANS, SERIES, COLLECTIONS, SHELF, STATS, SETTINGS }
 private enum class CatalogSort { TITLE, AUTHOR, COPIES }
 @Composable
 fun LibraryScreen(
@@ -204,6 +204,8 @@ private fun LibrarySidebar(
             CatalogSection.LOANS to "⇄  Wypożyczenia",
             CatalogSection.SERIES to "▤  Serie książkowe",
             CatalogSection.COLLECTIONS to "▥  Kolekcje i półki",
+            CatalogSection.SHELF to "▤  Wirtualny regał",
+            CatalogSection.STATS to "▥  Statystyki",
             CatalogSection.SETTINGS to "⚙  Ustawienia",
         ).forEach { (value, label) ->
             Text(
@@ -251,6 +253,15 @@ private fun LibraryOverview(
         .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
     var search by remember { mutableStateOf("") }
     var addingBook by remember { mutableStateOf(false) }
+    var batchOpen by remember { mutableStateOf(false) }
+    if (batchOpen) {
+        BatchScanDialog(
+            alreadyOwned = books.flatMap { it.editions }
+                .mapNotNull { it.isbn13?.let(::canonicalBatchIsbn) }.toSet(),
+            onDismiss = { batchOpen = false },
+            onImport = { forms -> forms.forEach(onAddBook) },
+        )
+    }
     if (addingBook) {
         BookEditorDialog(
             initial = null,
@@ -270,7 +281,7 @@ private fun LibraryOverview(
             CatalogSection.LOANS -> book.activeLoans.isNotEmpty()
             CatalogSection.SERIES -> !book.seriesName.isNullOrBlank() &&
                 (chosenSeries == null || book.seriesName.equals(chosenSeries, ignoreCase = true))
-            CatalogSection.SETTINGS -> false
+            CatalogSection.SETTINGS, CatalogSection.SHELF, CatalogSection.STATS -> false
             CatalogSection.COLLECTIONS -> if (chosenCollectionId == null) {
                 book.collectionIds.isNotEmpty()
             } else chosenCollectionId in book.collectionIds
@@ -301,6 +312,22 @@ private fun LibraryOverview(
     }
 
     Column(modifier.fillMaxSize().padding(if (desktop) 28.dp else 16.dp)) {
+        if (section == CatalogSection.SHELF || section == CatalogSection.STATS) {
+            if (!desktop) {
+                OutlinedButton(onClick = { onSection(CatalogSection.ALL) }) {
+                    Text("← Wróć do biblioteki")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (section == CatalogSection.SHELF) {
+                VirtualBookcaseView(
+                    books, collections, onOpenBook, Modifier.weight(1f),
+                )
+            } else {
+                LibraryStatsView(books, Modifier.weight(1f))
+            }
+            return@Column
+        }
         if (section == CatalogSection.SETTINGS) {
             if (!desktop) {
                 OutlinedButton(onClick = { onSection(CatalogSection.ALL) }) {
@@ -329,6 +356,8 @@ private fun LibraryOverview(
                 CatalogSection.LOANS -> "Aktywne wypożyczenia"
                 CatalogSection.SERIES -> "Serie książkowe"
                 CatalogSection.COLLECTIONS -> "Moje kolekcje"
+                CatalogSection.SHELF -> "Wirtualny regał"
+                CatalogSection.STATS -> "Statystyki"
                 CatalogSection.SETTINGS -> "Ustawienia"
             },
             style = MaterialTheme.typography.headlineMedium,
@@ -353,8 +382,13 @@ private fun LibraryOverview(
         if (!desktop) {
             OutlinedButton(onClick = onOpenSync) { Text("⇄ Synchronizacja LAN") }
         }
-        Button(onClick = { addingBook = true }) {
-            Text(if (section == CatalogSection.WISHLIST) "+ Dodaj do życzeń" else "+ Dodaj książkę")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { addingBook = true }) {
+                Text(if (section == CatalogSection.WISHLIST) "+ Dodaj do życzeń" else "+ Dodaj książkę")
+            }
+            OutlinedButton(onClick = { batchOpen = true }) {
+                Text("Skanuj wiele ISBN")
+            }
         }
         if (!desktop) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -366,6 +400,8 @@ private fun LibraryOverview(
                     CatalogSection.LOANS to "Pożyczone",
                     CatalogSection.SERIES to "Serie",
                     CatalogSection.COLLECTIONS to "Półki",
+                    CatalogSection.SHELF to "Regał",
+                    CatalogSection.STATS to "Statystyki",
                     CatalogSection.SETTINGS to "Ustawienia",
                 ).forEach { (value, label) ->
                     FilterChip(selected = section == value, onClick = { onSection(value) },
@@ -854,7 +890,7 @@ private fun bindingLabel(binding: BookBinding): String = when (binding) {
 }
 
 @Composable
-private fun BookCover(
+internal fun BookCover(
     title: String,
     edition: BookEdition,
     modifier: Modifier = Modifier,
