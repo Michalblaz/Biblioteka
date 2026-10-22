@@ -3,6 +3,15 @@
 Prywatny katalog książek na Android i Windows (Kotlin / Compose Multiplatform).
 Motyw Atrament i mosiądz; offline-first SQLite.
 
+## Etap M6 — wygląd i ustawienia
+- Zakładka Ustawienia w Windows i Android.
+- 8 motywów: Atrament i mosiądz, Ametystowy, Neonowy cyber,
+  Szmaragdowy, Nocny granat, Karmazynowy, Leśna magia i Lodowy błękit.
+- Własne zdjęcie jako tło, podgląd i regulacja przyciemnienia.
+- Własna ikona Biblioteki oraz opcja używania jej na zastępczych okładkach.
+- Trwały, lokalny zapis motywu i zdjęć bez zmiany SQLite.
+- Dokumentacja: docs/M6_USTAWIENIA_WYGLADU.md.
+
 ## Etap M5.5 — trwałe parowanie LAN
 - Katalog książek, ISBN, serie, kolekcje, okładki, wypożyczenia i postęp czytania.
 - Lokalna synchronizacja Android ⇄ Windows przez Wi-Fi/Ethernet, bez Supabase.

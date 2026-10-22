@@ -1,0 +1,217 @@
+package org.example.project.feature.library
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.example.project.core.designsystem.LibraryColors
+import org.example.project.core.designsystem.LibraryVisualTheme
+import org.example.project.core.designsystem.paletteFor
+import org.example.project.core.media.readLibraryImage
+import org.example.project.core.media.rememberLibraryCoverPicker
+import org.example.project.core.media.saveLibraryImage
+import org.example.project.core.settings.LibraryAppearance
+import org.jetbrains.compose.resources.decodeToImageBitmap
+
+@Composable
+internal fun UserAppearanceImage(
+    reference: String?,
+    description: String,
+    modifier: Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+) {
+    val image by produceState<ImageBitmap?>(null, reference) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { reference?.let { readLibraryImage(it) }?.decodeToImageBitmap() }
+                .getOrNull()
+        }
+    }
+    if (image != null) {
+        Image(
+            bitmap = image!!,
+            contentDescription = description,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+internal fun AppearanceSettingsPanel(
+    appearance: LibraryAppearance,
+    onChange: (LibraryAppearance) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf<String?>(null) }
+    val backgroundPicker = rememberLibraryCoverPicker(
+        onPicked = { bytes ->
+            scope.launch {
+                loading = "tła"
+                try {
+                    val ref = withContext(Dispatchers.IO) { saveLibraryImage(bytes) }
+                    onChange(appearance.copy(backgroundRef = ref))
+                } catch (e: Exception) {
+                    error = e.message ?: "Nie udało się zapisać tła"
+                } finally {
+                    loading = null
+                }
+            }
+        },
+        onError = { error = it },
+    )
+    val emblemPicker = rememberLibraryCoverPicker(
+        onPicked = { bytes ->
+            scope.launch {
+                loading = "ikony"
+                try {
+                    val ref = withContext(Dispatchers.IO) { saveLibraryImage(bytes) }
+                    onChange(appearance.copy(emblemRef = ref))
+                } catch (e: Exception) {
+                    error = e.message ?: "Nie udało się zapisać ikony"
+                } finally {
+                    loading = null
+                }
+            }
+        },
+        onError = { error = it },
+    )
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("Motyw kolorystyczny", style = MaterialTheme.typography.titleLarge, color = LibraryColors.Paper)
+        Text(
+            "Zmiany widoczne od razu w całej aplikacji. Motyw i grafiki zapisują się lokalnie na tym urządzeniu.",
+            fontSize = 12.sp, color = LibraryColors.Muted,
+        )
+        LibraryVisualTheme.entries.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { option ->
+                    val palette = paletteFor(option)
+                    val selected = appearance.theme == option
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .background(palette.panel)
+                            .border(
+                                if (selected) 2.dp else 1.dp,
+                                if (selected) palette.accent else palette.outline,
+                                RoundedCornerShape(12.dp),
+                            )
+                            .clickable { onChange(appearance.copy(theme = option)) }
+                            .padding(11.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf(palette.ink, palette.accent, palette.elevated, palette.success).forEach {
+                                Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(it))
+                            }
+                        }
+                        Text(option.displayName, color = palette.paper, fontSize = 13.sp)
+                        Text(if (selected) "✓ Wybrany" else "Wybierz",
+                            color = palette.accent, fontSize = 11.sp)
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+
+        HorizontalDivider()
+        Text("Własne zdjęcie jako tło", style = MaterialTheme.typography.titleLarge,
+            color = LibraryColors.Paper)
+        Text("Wybierz PNG, JPG lub WebP (maks. 8 MB). Ciemna warstwa poprawia czytelność.",
+            fontSize = 12.sp, color = LibraryColors.Muted)
+        if (appearance.backgroundRef != null) {
+            Box(Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(12.dp))
+                .background(LibraryColors.Panel)) {
+                UserAppearanceImage(appearance.backgroundRef, "Podgląd tła", Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(
+                    alpha = appearance.backgroundDim / 100f)))
+                Text("Tak będzie wyglądać tło", Modifier.align(Alignment.Center),
+                    color = Color.White)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = loading == null, onClick = backgroundPicker) {
+                Text(if (loading == "tła") "Zapisywanie..." else "Wybierz zdjęcie")
+            }
+            if (appearance.backgroundRef != null) {
+                OutlinedButton(onClick = { onChange(appearance.copy(backgroundRef = null)) }) {
+                    Text("Usuń tło")
+                }
+            }
+        }
+        Text("Przyciemnienie tła: " + appearance.backgroundDim + "%",
+            color = LibraryColors.Paper)
+        Slider(
+            value = appearance.backgroundDim.toFloat(),
+            onValueChange = { onChange(appearance.copy(backgroundDim = it.toInt())) },
+            valueRange = 30f..95f,
+        )
+
+        HorizontalDivider()
+        Text("Własna ikona Biblioteki", style = MaterialTheme.typography.titleLarge,
+            color = LibraryColors.Paper)
+        Text(
+            "Grafika zastąpi symbol obok nazwy Biblioteki. Opcjonalnie może być używana na zastępczych okładkach.",
+            color = LibraryColors.Muted, fontSize = 12.sp,
+        )
+        if (appearance.emblemRef != null) {
+            Box(Modifier.size(95.dp).clip(RoundedCornerShape(16.dp))
+                .background(LibraryColors.Panel)) {
+                UserAppearanceImage(appearance.emblemRef, "Własna ikona",
+                    Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = loading == null, onClick = emblemPicker) {
+                Text(if (loading == "ikony") "Zapisywanie..." else "Wybierz ikonę")
+            }
+            if (appearance.emblemRef != null) {
+                OutlinedButton(onClick = { onChange(appearance.copy(emblemRef = null)) }) {
+                    Text("Przywróć domyślną")
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = appearance.useEmblemOnMissingCovers,
+                enabled = appearance.emblemRef != null,
+                onCheckedChange = {
+                    onChange(appearance.copy(useEmblemOnMissingCovers = it))
+                },
+            )
+            Text("Używaj ikony na książkach bez okładki", color = LibraryColors.Paper,
+                fontSize = 13.sp)
+        }
+        Text(
+            "Ta grafika zmienia ikonę wewnątrz Biblioteki, a nie ikonę systemową na pulpicie lub ekranie Androida.",
+            fontSize = 11.sp, color = LibraryColors.Muted,
+        )
+        OutlinedButton(onClick = { onChange(LibraryAppearance()) }) {
+            Text("Przywróć wszystkie ustawienia wyglądu")
+        }
+        if (error != null) {
+            Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+    }
+}

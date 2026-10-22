@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.example.project.core.designsystem.LibraryColors
+import org.example.project.core.settings.LibraryAppearance
+import org.example.project.core.settings.LocalLibraryAppearance
 import org.example.project.core.catalog.IsbnLookupResult
 import org.example.project.core.catalog.lookupIsbn
 import org.example.project.core.media.readLibraryImage
@@ -61,12 +63,14 @@ import org.example.project.core.model.formatLoanDate
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.ReadingStatus
 
-private enum class CatalogSection { ALL, WISHLIST, READING, LOANS, SERIES, COLLECTIONS }
+private enum class CatalogSection { ALL, WISHLIST, READING, LOANS, SERIES, COLLECTIONS, SETTINGS }
 private enum class CatalogSort { TITLE, AUTHOR, COPIES }
 @Composable
 fun LibraryScreen(
     books: List<LibraryBook>,
     collections: List<BookCollection>,
+    appearance: LibraryAppearance,
+    onUpdateAppearance: (LibraryAppearance) -> Unit,
     openBookId: String?,
     onOpenBook: (String) -> Unit,
     onOpenSync: () -> Unit,
@@ -90,6 +94,19 @@ fun LibraryScreen(
 ) {
     var section by remember { mutableStateOf(CatalogSection.ALL) }
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Ink)) {
+        if (appearance.backgroundRef != null) {
+            UserAppearanceImage(
+                appearance.backgroundRef,
+                "Własne tło aplikacji",
+                Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(
+                    alpha = appearance.backgroundDim / 100f
+                ))
+            )
+        }
         val desktop = maxWidth >= 780.dp
         Row(Modifier.fillMaxSize()) {
             if (desktop) {
@@ -129,6 +146,8 @@ fun LibraryScreen(
                 LibraryOverview(
                     books = books,
                     collections = collections,
+                    appearance = appearance,
+                    onUpdateAppearance = onUpdateAppearance,
                     onAddCollection = onAddCollection,
                     onUpdateCollection = onUpdateCollection,
                     onDeleteCollection = onDeleteCollection,
@@ -152,9 +171,24 @@ private fun LibrarySidebar(
     onOpenSync: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxHeight().width(222.dp).background(Color(0xFF101617)).padding(22.dp),
+        Modifier.fillMaxHeight().width(222.dp).background(LibraryColors.Panel.copy(alpha = 0.96f)).padding(22.dp),
     ) {
-        Text("▥ Biblioteka", style = MaterialTheme.typography.titleLarge, color = LibraryColors.Brass)
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val emblem = LocalLibraryAppearance.current.emblemRef
+            if (emblem != null) {
+                UserAppearanceImage(
+                    emblem, "Ikona Biblioteki",
+                    Modifier.size(31.dp).clip(RoundedCornerShape(7.dp)),
+                    contentScale = ContentScale.Fit,
+                )
+            } else {
+                Text("▥", style = MaterialTheme.typography.titleLarge,
+                    color = LibraryColors.Brass)
+            }
+            Text("Biblioteka", style = MaterialTheme.typography.titleLarge,
+                color = LibraryColors.Brass)
+        }
         Spacer(Modifier.height(32.dp))
         listOf(
             CatalogSection.ALL to "▦  Moja biblioteka",
@@ -163,6 +197,7 @@ private fun LibrarySidebar(
             CatalogSection.LOANS to "⇄  Wypożyczenia",
             CatalogSection.SERIES to "▤  Serie książkowe",
             CatalogSection.COLLECTIONS to "▥  Kolekcje i półki",
+            CatalogSection.SETTINGS to "⚙  Ustawienia",
         ).forEach { (value, label) ->
             Text(
                 label,
@@ -187,6 +222,8 @@ private fun LibraryOverview(
     books: List<LibraryBook>,
     onOpenSync: () -> Unit,
     collections: List<BookCollection>,
+    appearance: LibraryAppearance,
+    onUpdateAppearance: (LibraryAppearance) -> Unit,
     onAddCollection: (String, String) -> Unit,
     onUpdateCollection: (String, String, String) -> Unit,
     onDeleteCollection: (String) -> Unit,
@@ -223,6 +260,7 @@ private fun LibraryOverview(
             CatalogSection.LOANS -> book.activeLoans.isNotEmpty()
             CatalogSection.SERIES -> !book.seriesName.isNullOrBlank() &&
                 (chosenSeries == null || book.seriesName.equals(chosenSeries, ignoreCase = true))
+            CatalogSection.SETTINGS -> false
             CatalogSection.COLLECTIONS -> if (chosenCollectionId == null) {
                 book.collectionIds.isNotEmpty()
             } else chosenCollectionId in book.collectionIds
@@ -253,6 +291,23 @@ private fun LibraryOverview(
     }
 
     Column(modifier.fillMaxSize().padding(if (desktop) 28.dp else 16.dp)) {
+        if (section == CatalogSection.SETTINGS) {
+            if (!desktop) {
+                OutlinedButton(onClick = { onSection(CatalogSection.ALL) }) {
+                    Text("← Wróć do biblioteki")
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            Text("Ustawienia", style = MaterialTheme.typography.headlineMedium,
+                color = LibraryColors.Paper)
+            Spacer(Modifier.height(12.dp))
+            AppearanceSettingsPanel(
+                appearance = appearance,
+                onChange = onUpdateAppearance,
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
         Text(
             when (section) {
                 CatalogSection.ALL -> "Moja biblioteka"
@@ -261,6 +316,7 @@ private fun LibraryOverview(
                 CatalogSection.LOANS -> "Aktywne wypożyczenia"
                 CatalogSection.SERIES -> "Serie książkowe"
                 CatalogSection.COLLECTIONS -> "Moje kolekcje"
+                CatalogSection.SETTINGS -> "Ustawienia"
             },
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.SemiBold,
@@ -297,6 +353,7 @@ private fun LibraryOverview(
                     CatalogSection.LOANS to "Pożyczone",
                     CatalogSection.SERIES to "Serie",
                     CatalogSection.COLLECTIONS to "Półki",
+                    CatalogSection.SETTINGS to "Ustawienia",
                 ).forEach { (value, label) ->
                     FilterChip(selected = section == value, onClick = { onSection(value) },
                         label = { Text(label) })
@@ -823,7 +880,17 @@ private fun BookCover(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text("✦", color = LibraryColors.Brass, fontSize = 24.sp)
+            val appearance = LocalLibraryAppearance.current
+            if (appearance.emblemRef != null && appearance.useEmblemOnMissingCovers) {
+                UserAppearanceImage(
+                    appearance.emblemRef,
+                    "Własna ikona książki",
+                    Modifier.size(40.dp),
+                    contentScale = ContentScale.Fit,
+                )
+            } else {
+                Text("✦", color = LibraryColors.Brass, fontSize = 24.sp)
+            }
             Spacer(Modifier.height(8.dp))
             Text(
                 title.uppercase(),
