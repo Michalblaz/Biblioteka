@@ -34,6 +34,14 @@ fun parseNationalLibraryRecords(raw: String, requestedIsbn: String): List<IsbnLo
             .firstOrNull().orEmpty().trim().trimEnd('.', ',', ':')
         val date = (get("264", "c") + get("260", "c")).firstOrNull()
         val year = date?.let { Regex("(?:1[5-9]|20)\\d{2}").find(it)?.value?.toIntOrNull() }
+        val control008 = fields.mapNotNull { field ->
+            ((field as? JsonObject)?.get("008") as? JsonPrimitive)?.contentOrNull
+        }.firstOrNull()
+        val language = when (control008?.drop(35)?.take(3)) {
+            "pol" -> "pl"
+            "eng" -> "en"
+            else -> null
+        }
         IsbnLookupResult(
             title = title,
             authors = person.trimEnd(',', '.', ' '),
@@ -42,7 +50,7 @@ fun parseNationalLibraryRecords(raw: String, requestedIsbn: String): List<IsbnLo
             isbn = requestedIsbn,
             coverUrl = null,
             source = "Biblioteka Narodowa (MARC21)",
-            language = "pl",
+            language = language,
             exactIsbn = true,
         )
     }.distinctBy { listOf(it.title, it.publisher, it.publicationYear) }.take(15)
