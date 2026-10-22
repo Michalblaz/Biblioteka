@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.example.project.core.designsystem.LibraryColors
+import org.example.project.core.database.LibraryRepository
 import org.example.project.core.designsystem.LibraryVisualTheme
 import org.example.project.core.designsystem.paletteFor
 import org.example.project.core.media.readLibraryImage
@@ -55,6 +56,7 @@ internal fun UserAppearanceImage(
 
 @Composable
 internal fun AppearanceSettingsPanel(
+    repository: LibraryRepository,
     appearance: LibraryAppearance,
     onChange: (LibraryAppearance) -> Unit,
     syncStatus: String,
@@ -101,6 +103,8 @@ internal fun AppearanceSettingsPanel(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        LibraryBackupSettings(repository)
+        HorizontalDivider()
         Text("Synchronizacja LAN", style = MaterialTheme.typography.titleLarge,
             color = LibraryColors.Paper)
         Row(verticalAlignment = Alignment.CenterVertically) {

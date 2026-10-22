@@ -1,5 +1,13 @@
 # Biblioteka
 
+## M8 — kopie bezpieczeństwa
+- Zakładka Ustawienia → Kopie bezpieczeństwa: eksport i import ZIP.
+- Archiwum zawiera katalog książek, kolekcje, historie wypożyczeń i okładki.
+- Import jest niedestrukcyjny, zgłasza konflikty zamiast nadpisywać dane.
+- Plik ZIP jest niezaszyfrowany: zabezpiecz go przed osobami trzecimi.
+- Dokumentacja: docs/M8_KOPIE_BEZPIECZENSTWA.md
+
+
 ## M7 — lepsze ISBN i automatyczne LAN
 - Wybór pasującego wydania i okładki spośród wyników Open Library i Google Books.
 - Ochrona przed myleniem polskiego ISBN z angielską edycją.

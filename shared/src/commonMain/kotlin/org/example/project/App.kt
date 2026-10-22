@@ -106,6 +106,7 @@ fun App(repository: LibraryRepository) {
     BibliotekaTheme(appearance.theme) {
         CompositionLocalProvider(LocalLibraryAppearance provides appearance) {
         LibraryScreen(
+            repository = repository,
             books = books,
             collections = collections,
             appearance = appearance,

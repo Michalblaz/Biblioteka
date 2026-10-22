@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.example.project.core.designsystem.LibraryColors
+import org.example.project.core.database.LibraryRepository
 import org.example.project.core.settings.LibraryAppearance
 import org.example.project.core.settings.LocalLibraryAppearance
 import org.example.project.core.catalog.IsbnLookupResult
@@ -67,6 +68,7 @@ private enum class CatalogSection { ALL, WISHLIST, READING, LOANS, SERIES, COLLE
 private enum class CatalogSort { TITLE, AUTHOR, COPIES }
 @Composable
 fun LibraryScreen(
+    repository: LibraryRepository,
     books: List<LibraryBook>,
     collections: List<BookCollection>,
     appearance: LibraryAppearance,
@@ -146,6 +148,7 @@ fun LibraryScreen(
                 )
             } else {
                 LibraryOverview(
+                    repository = repository,
                     books = books,
                     collections = collections,
                     appearance = appearance,
@@ -223,6 +226,7 @@ private fun LibrarySidebar(
 
 @Composable
 private fun LibraryOverview(
+    repository: LibraryRepository,
     books: List<LibraryBook>,
     onOpenSync: () -> Unit,
     collections: List<BookCollection>,
@@ -308,6 +312,7 @@ private fun LibraryOverview(
                 color = LibraryColors.Paper)
             Spacer(Modifier.height(12.dp))
             AppearanceSettingsPanel(
+                repository = repository,
                 appearance = appearance,
                 onChange = onUpdateAppearance,
                 syncStatus = autoSyncStatus,
