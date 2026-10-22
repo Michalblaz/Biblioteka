@@ -24,6 +24,16 @@ class LibraryAppearanceTest {
     }
 
     @Test
+    fun automaticHostingIsOptInAndSurvivesRestart() {
+        val initial = LibraryAppearance()
+        assertEquals(false, initial.autoLanHost)
+        val selected = initial.copy(autoLanHost = true)
+        val restored = decodeAppearance(encodeAppearance(selected))
+        assertEquals(true, restored.autoLanHost)
+        assertEquals(false, decodeAppearance(encodeAppearance(initial)).autoLanHost)
+    }
+
+    @Test
     fun invalidImageIdentifiersCannotAccessArbitraryPaths() {
         val malicious = """{"version":1,"theme":"INK","background":"cover:../../secret",
             "emblem":null,"dim":70,"missingCovers":false}"""

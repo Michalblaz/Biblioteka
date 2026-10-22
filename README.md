@@ -1,5 +1,11 @@
 # Biblioteka
 
+## M10 — uruchamianie serwera z Windows
+Opcjonalny automatyczny serwer LAN, kiedy Biblioteka jest otwarta,
+bez konieczności pozostawiania okna synchronizacji.
+Instrukcja: docs/M10_AUTOSTART_HOSTA.md.
+
+
 ## M9 + M11 — masowe ISBN, wirtualny regał i statystyki
 - Kolejka masowego skanowania i zatwierdzania książek.
 - Trzeci katalog danych: Biblioteka Narodowa z dokładnym filtrem ISBN i MARC.
