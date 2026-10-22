@@ -108,6 +108,7 @@ fun App(repository: LibraryRepository) {
         LibraryScreen(
             books = books,
             collections = collections,
+            repository = repository,
             appearance = appearance,
             autoSyncStatus = autoSyncStatus,
             onSyncNow = { scope.launch { performAutoSync() } },

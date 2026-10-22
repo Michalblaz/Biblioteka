@@ -1,5 +1,10 @@
 # Biblioteka
 
+## M8 — kopie zapasowe
+Eksport oraz scalający import ZIP z katalogiem i okładkami w Ustawieniach.
+Instrukcja: docs/M8_KOPIA_ZAPASOWA.md.
+
+
 ## M7 — lepsze ISBN i automatyczne LAN
 - Wybór pasującego wydania i okładki spośród wyników Open Library i Google Books.
 - Ochrona przed myleniem polskiego ISBN z angielską edycją.

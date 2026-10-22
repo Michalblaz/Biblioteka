@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.example.project.core.designsystem.LibraryColors
 import org.example.project.core.settings.LibraryAppearance
+import org.example.project.core.database.LibraryRepository
 import org.example.project.core.settings.LocalLibraryAppearance
 import org.example.project.core.catalog.IsbnLookupResult
 import org.example.project.core.catalog.lookupIsbn
@@ -69,6 +70,7 @@ private enum class CatalogSort { TITLE, AUTHOR, COPIES }
 fun LibraryScreen(
     books: List<LibraryBook>,
     collections: List<BookCollection>,
+    repository: LibraryRepository,
     appearance: LibraryAppearance,
     onUpdateAppearance: (LibraryAppearance) -> Unit,
     autoSyncStatus: String,
@@ -148,6 +150,7 @@ fun LibraryScreen(
                 LibraryOverview(
                     books = books,
                     collections = collections,
+                    repository = repository,
                     appearance = appearance,
                     onUpdateAppearance = onUpdateAppearance,
                     autoSyncStatus = autoSyncStatus,
@@ -226,6 +229,7 @@ private fun LibraryOverview(
     books: List<LibraryBook>,
     onOpenSync: () -> Unit,
     collections: List<BookCollection>,
+    repository: LibraryRepository,
     appearance: LibraryAppearance,
     onUpdateAppearance: (LibraryAppearance) -> Unit,
     autoSyncStatus: String,
@@ -309,6 +313,7 @@ private fun LibraryOverview(
             Spacer(Modifier.height(12.dp))
             AppearanceSettingsPanel(
                 appearance = appearance,
+                repository = repository,
                 onChange = onUpdateAppearance,
                 syncStatus = autoSyncStatus,
                 onSyncNow = onSyncNow,
