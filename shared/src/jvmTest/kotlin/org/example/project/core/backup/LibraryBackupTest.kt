@@ -50,10 +50,13 @@ class LibraryBackupTest {
                 "Jan", null, "Wypożyczono wczoraj")
             val zip = createLibraryBackup(origin)
             assertTrue(zip.size > 100)
+            // Emulate complete loss of the original local cover directory.
+            File(root, ref.removePrefix("cover:") + ".img").delete()
             val receiver = db(second)
             val outcome = restoreLibraryBackup(receiver, zip)
             assertEquals(1, outcome.newBooks)
             assertEquals(1, outcome.newCollections)
+            assertEquals(1, outcome.importedImages)
             assertEquals(1, receiver.books.value.size)
             assertEquals("Trylogia", receiver.books.value.single().seriesName)
             assertEquals("Jan", receiver.books.value.single().loans.single().borrower)
