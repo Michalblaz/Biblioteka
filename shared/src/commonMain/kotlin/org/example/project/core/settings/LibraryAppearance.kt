@@ -14,6 +14,7 @@ data class LibraryAppearance(
     val backgroundDim: Int = 74,
     val useEmblemOnMissingCovers: Boolean = false,
     val autoLanSync: Boolean = false,
+    val autoLanHost: Boolean = false,
 )
 
 fun encodeAppearance(value: LibraryAppearance): String = buildJsonObject {
@@ -24,6 +25,7 @@ fun encodeAppearance(value: LibraryAppearance): String = buildJsonObject {
     put("dim", value.backgroundDim)
     put("missingCovers", value.useEmblemOnMissingCovers)
     put("autoLanSync", value.autoLanSync)
+    put("autoLanHost", value.autoLanHost)
 }.toString()
 
 fun decodeAppearance(input: String): LibraryAppearance {
@@ -47,6 +49,7 @@ fun decodeAppearance(input: String): LibraryAppearance {
         backgroundDim = dim,
         useEmblemOnMissingCovers = root["missingCovers"]?.jsonPrimitive?.booleanOrNull ?: false,
         autoLanSync = root["autoLanSync"]?.jsonPrimitive?.booleanOrNull ?: false,
+        autoLanHost = root["autoLanHost"]?.jsonPrimitive?.booleanOrNull ?: false,
     )
 }
 

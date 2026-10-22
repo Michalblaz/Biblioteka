@@ -65,6 +65,9 @@ internal fun AppearanceSettingsPanel(
     appearance: LibraryAppearance,
     onChange: (LibraryAppearance) -> Unit,
     syncStatus: String,
+    hostSupported: Boolean,
+    hostStatus: String,
+    hostActive: Boolean,
     onSyncNow: () -> Unit,
     repository: LibraryRepository,
     modifier: Modifier = Modifier,
@@ -211,6 +214,27 @@ internal fun AppearanceSettingsPanel(
         HorizontalDivider()
         Text("Synchronizacja LAN", style = MaterialTheme.typography.titleLarge,
             color = LibraryColors.Paper)
+        if (hostSupported) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = appearance.autoLanHost,
+                    onCheckedChange = { onChange(appearance.copy(autoLanHost = it)) },
+                )
+                Text("Automatycznie uruchamiaj serwer LAN na Windowsie",
+                    color = LibraryColors.Paper, fontSize = 13.sp)
+            }
+            Text(
+                "Nasłuch działa tylko wtedy, gdy Biblioteka jest otwarta. " +
+                    "Włączaj tę opcję wyłącznie na zaufanej sieci prywatnej. " +
+                    "Możesz ją wyłączyć w każdej chwili.",
+                color = LibraryColors.Muted, fontSize = 11.sp,
+            )
+            Text(
+                if (hostActive) "● Serwer włączony" else hostStatus,
+                color = if (hostActive) LibraryColors.Success else LibraryColors.Muted,
+                fontSize = 12.sp,
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
                 checked = appearance.autoLanSync,

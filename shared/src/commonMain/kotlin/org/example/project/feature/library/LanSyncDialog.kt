@@ -33,10 +33,16 @@ import org.example.project.core.sync.*
 
 /** A manual-first LAN connection: no cloud and no unattended network listener. */
 @Composable
-fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
-    val host = remember(repository) { createLanServer(repository) }
+fun LanSyncDialog(
+    repository: LibraryRepository,
+    onDismiss: () -> Unit,
+    externalHost: LocalLanServer? = null,
+    managedHost: Boolean = false,
+) {
+    val internallyCreated = remember(repository) { createLanServer(repository) }
+    val host = externalHost ?: internallyCreated
     val scope = rememberCoroutineScope()
-    var hosting by remember { mutableStateOf(false) }
+    var hosting by remember(managedHost) { mutableStateOf(managedHost) }
     var remoteIp by remember { mutableStateOf(loadLastLanHostIp()) }
     var qrIp by remember(host) { mutableStateOf(host?.addresses?.firstOrNull().orEmpty()) }
     var discovered by remember { mutableStateOf<List<DiscoveredLanHost>>(emptyList()) }
@@ -65,8 +71,8 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
         onError = { message = it },
     )
 
-    DisposableEffect(host) {
-        onDispose { host?.stop() }
+    DisposableEffect(host, managedHost) {
+        onDispose { if (!managedHost) host?.stop() }
     }
 
     AlertDialog(
@@ -91,7 +97,10 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                             "Bibliotece na prywatną sieć, jeśli system o to zapyta.",
                         fontSize = 12.sp,
                     )
-                    OutlinedButton(onClick = {
+                    if (managedHost) {
+                        Text("Serwer działa automatycznie dzięki ustawieniom Windows.",
+                            fontSize = 12.sp)
+                    } else OutlinedButton(onClick = {
                         try {
                             if (hosting) {
                                 host.stop()
@@ -141,7 +150,9 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                         }
                         Text(
                             "Kod QR pozwala jednorazowo nadać telefonowi dostęp. " +
-                                "Nie pokazuj go nieznajomym. Zamknięcie okna wyłącza serwer.",
+                                "Nie pokazuj go nieznajomym. " +
+                                (if (managedHost) "Serwer działa do zamknięcia Biblioteki."
+                                 else "Zamknięcie okna wyłącza serwer."),
                             fontSize = 11.sp,
                         )
                         Text("Sparowane telefony", style = MaterialTheme.typography.titleSmall)

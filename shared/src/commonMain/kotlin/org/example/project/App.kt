@@ -4,6 +4,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -39,6 +40,7 @@ import org.example.project.core.model.BookTracking
 import org.example.project.feature.library.LibraryScreen
 import org.example.project.feature.library.LanSyncDialog
 import org.example.project.core.sync.syncTrustedLanComputerOnce
+import org.example.project.core.sync.createLanServer
 
 @Composable
 fun App(repository: LibraryRepository) {
@@ -52,6 +54,36 @@ fun App(repository: LibraryRepository) {
     var syncOpen by remember { mutableStateOf(false) }
     var autoSyncStatus by remember { mutableStateOf("") }
     var syncing by remember { mutableStateOf(false) }
+    val lanHost = remember(repository) { createLanServer(repository) }
+    var autoHostActive by remember { mutableStateOf(false) }
+    var hostStatus by remember { mutableStateOf("") }
+
+    DisposableEffect(lanHost, appearance.autoLanHost) {
+        val enabledForThisEffect = appearance.autoLanHost
+        if (enabledForThisEffect && lanHost != null) {
+            try {
+                lanHost.start()
+                autoHostActive = true
+                hostStatus = "Serwer LAN uruchomiony. Telefon może synchronizować " +
+                    "się ze sparowanym komputerem, dopóki Biblioteka jest otwarta."
+            } catch (e: Exception) {
+                autoHostActive = false
+                hostStatus = "Nie można włączyć serwera LAN: " +
+                    (e.message ?: "port zajęty")
+            }
+        } else {
+            autoHostActive = false
+            hostStatus = if (lanHost == null) "" else "Automatyczny serwer wyłączony."
+        }
+        onDispose {
+            // Capture the setting from this effect's lifetime, not the new value
+            // after it changes. Disabling auto-host must close the listener.
+            if (enabledForThisEffect) {
+                lanHost?.stop()
+                autoHostActive = false
+            }
+        }
+    }
 
     suspend fun performAutoSync() {
         if (syncing || syncOpen) return
@@ -111,6 +143,9 @@ fun App(repository: LibraryRepository) {
             repository = repository,
             appearance = appearance,
             autoSyncStatus = autoSyncStatus,
+            hostSupported = lanHost != null,
+            hostStatus = hostStatus,
+            hostActive = autoHostActive,
             onSyncNow = { scope.launch { performAutoSync() } },
             onUpdateAppearance = { next ->
                 appearance = next
@@ -251,7 +286,12 @@ fun App(repository: LibraryRepository) {
         )
 
         if (syncOpen) {
-            LanSyncDialog(repository, onDismiss = { syncOpen = false })
+            LanSyncDialog(
+                repository,
+                onDismiss = { syncOpen = false },
+                externalHost = lanHost,
+                managedHost = autoHostActive && appearance.autoLanHost,
+            )
         }
         if (error != null) {
             AlertDialog(
