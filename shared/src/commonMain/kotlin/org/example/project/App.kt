@@ -4,6 +4,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.example.project.core.database.LibraryRepository
@@ -19,6 +22,10 @@ import org.example.project.core.database.currentTimeMillis
 import org.example.project.core.media.readLibraryImage
 import org.example.project.core.media.saveLibraryImage
 import org.example.project.core.designsystem.BibliotekaTheme
+import org.example.project.core.settings.LibraryAppearance
+import org.example.project.core.settings.LocalLibraryAppearance
+import org.example.project.core.settings.loadLibraryAppearance
+import org.example.project.core.settings.storeLibraryAppearance
 import org.example.project.core.model.BookCopy
 import org.example.project.core.model.BookEdition
 import org.example.project.core.model.BookFormData
@@ -34,6 +41,8 @@ fun App(repository: LibraryRepository) {
     val books by repository.books.collectAsState()
     val collections by repository.collections.collectAsState()
     val scope = rememberCoroutineScope()
+    var appearance by remember { mutableStateOf(loadLibraryAppearance()) }
+    val appearanceSaveLock = remember { Mutex() }
     var openBookId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var syncOpen by remember { mutableStateOf(false) }
@@ -55,10 +64,20 @@ fun App(repository: LibraryRepository) {
         return runCatching { saveLibraryImage(image) }.getOrDefault(url)
     }
 
-    BibliotekaTheme {
+    BibliotekaTheme(appearance.theme) {
+        CompositionLocalProvider(LocalLibraryAppearance provides appearance) {
         LibraryScreen(
             books = books,
             collections = collections,
+            appearance = appearance,
+            onUpdateAppearance = { next ->
+                appearance = next
+                save {
+                    appearanceSaveLock.withLock {
+                        storeLibraryAppearance(appearance)
+                    }
+                }
+            },
             openBookId = openBookId,
             onOpenBook = { openBookId = it },
             onOpenSync = { syncOpen = true },
@@ -200,5 +219,6 @@ fun App(repository: LibraryRepository) {
                 confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
             )
         }
+          }
     }
 }
