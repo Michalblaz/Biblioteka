@@ -175,6 +175,12 @@ suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
     val isbn = input.uppercase().filterNot { it == '-' || it.isWhitespace() }
     require(isbn.isNotBlank() && isValidIsbn(isbn)) { "Podaj ISBN-10 lub ISBN-13" }
     val candidates = mutableListOf<IsbnLookupResult>()
+    runCatching {
+        fetchCatalogJson("https://data.bn.org.pl/api/institutions/bibs.json?isbnIssn=$isbn&limit=10")
+    }.getOrNull()?.let { response ->
+        runCatching { parseNationalLibraryRecords(response.decodeToString(), isbn) }
+            .getOrDefault(emptyList()).let(candidates::addAll)
+    }
     val exactJson = runCatching {
         fetchCatalogJson("https://openlibrary.org/isbn/$isbn.json")?.decodeToString()
     }.getOrNull()
