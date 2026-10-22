@@ -71,6 +71,8 @@ fun LibraryScreen(
     collections: List<BookCollection>,
     appearance: LibraryAppearance,
     onUpdateAppearance: (LibraryAppearance) -> Unit,
+    autoSyncStatus: String,
+    onSyncNow: () -> Unit,
     openBookId: String?,
     onOpenBook: (String) -> Unit,
     onOpenSync: () -> Unit,
@@ -148,6 +150,8 @@ fun LibraryScreen(
                     collections = collections,
                     appearance = appearance,
                     onUpdateAppearance = onUpdateAppearance,
+                    autoSyncStatus = autoSyncStatus,
+                    onSyncNow = onSyncNow,
                     onAddCollection = onAddCollection,
                     onUpdateCollection = onUpdateCollection,
                     onDeleteCollection = onDeleteCollection,
@@ -224,6 +228,8 @@ private fun LibraryOverview(
     collections: List<BookCollection>,
     appearance: LibraryAppearance,
     onUpdateAppearance: (LibraryAppearance) -> Unit,
+    autoSyncStatus: String,
+    onSyncNow: () -> Unit,
     onAddCollection: (String, String) -> Unit,
     onUpdateCollection: (String, String, String) -> Unit,
     onDeleteCollection: (String) -> Unit,
@@ -304,6 +310,8 @@ private fun LibraryOverview(
             AppearanceSettingsPanel(
                 appearance = appearance,
                 onChange = onUpdateAppearance,
+                syncStatus = autoSyncStatus,
+                onSyncNow = onSyncNow,
                 modifier = Modifier.weight(1f),
             )
             return@Column

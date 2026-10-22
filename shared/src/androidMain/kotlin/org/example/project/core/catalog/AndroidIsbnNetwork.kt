@@ -7,15 +7,20 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-actual suspend fun fetchOpenLibraryJson(url: String): ByteArray? = withContext(Dispatchers.IO) {
-    require(url.startsWith("https://openlibrary.org/search.json?isbn=")) { "Nieobsługiwany adres katalogu" }
+actual suspend fun fetchCatalogJson(url: String): ByteArray? = withContext(Dispatchers.IO) {
+    require(
+        url.matches(Regex("https://openlibrary\\.org/isbn/[A-Za-z0-9]+\\.json")) ||
+        url.startsWith("https://openlibrary.org/search.json?isbn=") ||
+        url.matches(Regex("https://openlibrary\\.org/works/OL[0-9]+W/editions\\.json\\?limit=[0-9]+")) ||
+        url.matches(Regex("https://www\\.googleapis\\.com/books/v1/volumes\\?q=isbn:[A-Za-z0-9]+&maxResults=[0-9]+"))
+    ) { "Nieobsługiwany adres katalogu" }
     val conn = URL(url).openConnection() as HttpURLConnection
     conn.connectTimeout = 6000
     conn.readTimeout = 8000
     conn.setRequestProperty("User-Agent", "Biblioteka/0.1 (https://github.com/Michalblaz/Biblioteka)")
     try {
-        if (conn.responseCode != 200 || conn.contentLengthLong > 512_000L) null
-        else conn.inputStream.use { it.readLimited(512_000) }.takeIf { it.size <= 512_000 }
+        if (conn.responseCode != 200 || conn.contentLengthLong > 1_500_000L) null
+        else conn.inputStream.use { it.readLimited(1_500_000) }.takeIf { it.size <= 1_500_000 }
     } finally { conn.disconnect() }
 }
 

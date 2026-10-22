@@ -67,7 +67,8 @@ actual suspend fun readLibraryImage(location: String): ByteArray? = withContext(
             File(AndroidLibraryMediaContext.app.filesDir, "covers/$id.img")
                 .takeIf { it.isFile && it.length() in 1..MAX_IMAGE_BYTES.toLong() }?.readBytes()
         }
-        location.startsWith("https://covers.openlibrary.org/b/") -> try {
+        (location.startsWith("https://covers.openlibrary.org/b/") ||
+            org.example.project.core.catalog.safeGoogleCoverUrl(location) == location) -> try {
             val connection = URL(location).openConnection() as HttpURLConnection
             connection.connectTimeout = 6000
             connection.readTimeout = 8000

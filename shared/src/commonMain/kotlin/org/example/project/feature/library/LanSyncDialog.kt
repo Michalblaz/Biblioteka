@@ -329,6 +329,8 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                                     )
                                 }
                                 val conflicts = (reply.serverConflicts + imported.conflictingTitles).distinct()
+                                val shelfConflicts = (reply.serverCollectionConflicts +
+                                    imported.conflictingCollections).distinct()
                                 message = "Synchronizacja zakończona. " +
                                     "Windows: +" + reply.serverImportedBooks + " książek, " +
                                     reply.serverUpdatedBooks + " zaktualizowanych. " +
@@ -336,6 +338,11 @@ fun LanSyncDialog(repository: LibraryRepository, onDismiss: () -> Unit) {
                                     imported.updatedBooks + " zaktualizowanych, " +
                                     imported.deletedBooks + " usuniętych. " +
                                     "Windows: " + reply.serverDeletedBooks + " usuniętych. " +
+                                    "Półki: " + imported.updatedCollections +
+                                    " zaktualizowanych lokalnie, " +
+                                    reply.serverUpdatedCollections + " na komputerze. " +
+                                    (if (shelfConflicts.isEmpty()) "" else
+                                        "Konflikty półek: " + shelfConflicts.joinToString(", ") + ". ") +
                                     "Okładki: wysłano " + media.uploaded + ", pobrano " +
                                     media.downloaded + ", nieudane " + media.failed + ". " +
                                     if (conflicts.isEmpty()) "Brak konfliktów."

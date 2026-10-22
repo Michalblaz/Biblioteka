@@ -23,6 +23,8 @@ data class SyncImportResult(
     val conflictingTitles: List<String> = emptyList(),
     val deletedBooks: Int = 0,
     val acceptedResolutions: List<String> = emptyList(),
+    val updatedCollections: Int = 0,
+    val conflictingCollections: List<String> = emptyList(),
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -175,6 +177,8 @@ fun encodeSyncReply(snapshot: SyncSnapshot, imported: SyncImportResult): String 
     "snapshot" to json.parseToJsonElement(encodeSyncSnapshot(snapshot)),
     "receivedBooks" to num(imported.importedBooks),
     "receivedCollections" to num(imported.importedCollections),
+    "updatedCollections" to num(imported.updatedCollections),
+    "collectionConflicts" to JsonArray(imported.conflictingCollections.map(::JsonPrimitive)),
     "updatedBooks" to num(imported.updatedBooks),
     "conflicts" to JsonArray(imported.conflictingTitles.map(::JsonPrimitive)),
     "deletedBooks" to num(imported.deletedBooks),
@@ -187,6 +191,8 @@ data class SyncReply(
     val serverImportedCollections: Int,
     val serverUpdatedBooks: Int = 0,
     val serverConflicts: List<String> = emptyList(),
+    val serverUpdatedCollections: Int = 0,
+    val serverCollectionConflicts: List<String> = emptyList(),
     val serverDeletedBooks: Int = 0,
     val acceptedResolutions: List<String> = emptyList(),
 )
@@ -198,6 +204,9 @@ fun decodeSyncReply(source: String): SyncReply {
         snapshot = decodeSyncSnapshot(nested.toString()),
         serverImportedBooks = root.int("receivedBooks") ?: 0,
         serverImportedCollections = root.int("receivedCollections") ?: 0,
+        serverUpdatedCollections = root.int("updatedCollections") ?: 0,
+        serverCollectionConflicts = root.arr("collectionConflicts")
+            .mapNotNull { it.jsonPrimitive.contentOrNull },
         serverUpdatedBooks = root.int("updatedBooks") ?: 0,
         serverConflicts = root.arr("conflicts").mapNotNull { it.jsonPrimitive.contentOrNull },
         serverDeletedBooks = root.int("deletedBooks") ?: 0,

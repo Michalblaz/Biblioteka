@@ -1,0 +1,16 @@
+-- Shared agreement for independent shelf titles and descriptions.
+-- No cross-device last-write-wins timestamps.
+CREATE TABLE sync_collection_baselines (
+  collection_id TEXT NOT NULL PRIMARY KEY,
+  content_hash TEXT NOT NULL
+);
+
+selectCollectionBaselines:
+SELECT collection_id, content_hash FROM sync_collection_baselines;
+
+upsertCollectionBaseline:
+INSERT OR REPLACE INTO sync_collection_baselines(collection_id, content_hash)
+VALUES (?, ?);
+
+deleteCollectionBaseline:
+DELETE FROM sync_collection_baselines WHERE collection_id = ?;

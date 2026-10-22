@@ -1,9 +1,6 @@
 package org.example.project.core.catalog
 
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.*
 import org.example.project.core.model.isValidIsbn
 
 data class IsbnLookupResult(
@@ -14,46 +11,210 @@ data class IsbnLookupResult(
     val isbn: String,
     val coverUrl: String?,
     val source: String = "Open Library",
+    val language: String? = null,
+    val description: String = "",
+    val exactIsbn: Boolean = true,
+    val coverChoices: List<String> = emptyList(),
 )
 
-private fun JsonObject.text(key: String): String? = this[key]?.let {
-    runCatching { it.jsonPrimitive.content }.getOrNull()
+data class IsbnLookupOptions(
+    val editions: List<IsbnLookupResult>,
+    val covers: List<String>,
+)
+
+private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+private fun JsonObject.obj(key: String) = this[key] as? JsonObject
+private fun JsonObject.arr(key: String) = this[key] as? JsonArray ?: JsonArray(emptyList())
+private fun JsonObject.strings(key: String) = arr(key).mapNotNull {
+    (it as? JsonPrimitive)?.contentOrNull
 }
+private fun JsonObject.year(key: String): Int? =
+    str(key)?.let { date ->
+        Regex("(?:1[4-9]|20)\\d{2}").find(date)?.value?.toIntOrNull()
+    }?.takeIf { it in 1450..2100 }
+private fun cover(id: Int?) =
+    id?.takeIf { it > 0 }?.let { "https://covers.openlibrary.org/b/id/$it-L.jpg?default=false" }
+private fun JsonObject.coverIds(): List<String> =
+    arr("covers").mapNotNull { (it as? JsonPrimitive)?.intOrNull?.let(::cover) }
+private fun olLanguage(code: String?): String? = when {
+    code == null -> null
+    code.endsWith("/pol") -> "pl"
+    code.endsWith("/eng") -> "en"
+    else -> code.substringAfterLast('/').take(3)
+}
+private fun htmlPlain(source: String): String =
+    source.replace(Regex("<[^>]*>"), " ").replace("&amp;", "&")
+        .replace("&quot;", "\"").replace("&#39;", "'")
+        .replace(Regex("\\s+"), " ").trim().take(2500)
 
-private fun JsonObject.firstText(key: String): String? =
-    (this[key] as? JsonArray)?.firstOrNull()?.let {
-        runCatching { it.jsonPrimitive.content }.getOrNull()
-    }
-
+/** Legacy parser remains available for older importer tests and search fallback. */
 fun parseOpenLibraryResponse(json: String, isbn: String): IsbnLookupResult? {
     val root = Json.parseToJsonElement(json) as? JsonObject ?: return null
-    val doc = (root["docs"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return null
-    val title = doc.text("title")?.trim().orEmpty()
+    val doc = root.arr("docs").firstOrNull() as? JsonObject ?: return null
+    val title = doc.str("title")?.trim().orEmpty()
     if (title.isBlank()) return null
-    val cover = doc.text("cover_i")?.toLongOrNull()
+    val img = cover(doc.str("cover_i")?.toIntOrNull())
     return IsbnLookupResult(
         title = title,
-        authors = (doc["author_name"] as? JsonArray)
-            ?.mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
-            ?.joinToString("; ").orEmpty(),
-        publisher = doc.firstText("publisher").orEmpty(),
-        publicationYear = doc.text("first_publish_year")?.toIntOrNull(),
+        authors = doc.strings("author_name").joinToString("; "),
+        publisher = doc.strings("publisher").firstOrNull().orEmpty(),
+        publicationYear = doc.year("first_publish_year"),
         isbn = isbn,
-        coverUrl = cover?.let { "https://covers.openlibrary.org/b/id/$it-L.jpg?default=false" },
+        coverUrl = img,
+        source = "Open Library (wynik ogólny)",
+        exactIsbn = false,
+        coverChoices = listOfNotNull(img),
     )
 }
 
-/**
- * Open Library Search API; result is a *suggestion* and may describe another
- * edition of the same work. Never overwrite the form without user review.
- */
-suspend fun lookupIsbn(isbnInput: String): IsbnLookupResult? {
-    val isbn = isbnInput.uppercase().filterNot { it == '-' || it.isWhitespace() }
-    require(isValidIsbn(isbn) && isbn.isNotBlank()) { "Wpisz poprawny format ISBN-10/13" }
-    val url = "https://openlibrary.org/search.json?isbn=$isbn" +
-        "&fields=title,author_name,publisher,first_publish_year,cover_i&limit=1"
-    val bytes = fetchOpenLibraryJson(url) ?: return null
-    return parseOpenLibraryResponse(bytes.decodeToString(), isbn)
+fun parseOpenLibraryEdition(
+    json: String, requestedIsbn: String, authorNames: List<String> = emptyList(),
+): IsbnLookupResult? {
+    val root = Json.parseToJsonElement(json) as? JsonObject ?: return null
+    val title = root.str("title")?.trim().orEmpty()
+    if (title.isBlank()) return null
+    val identifiers = root.strings("isbn_13") + root.strings("isbn_10")
+    val exact = identifiers.any { it.filter(Char::isLetterOrDigit).uppercase() == requestedIsbn }
+    val covers = root.coverIds().distinct()
+    val description = when (val el = root["description"]) {
+        is JsonPrimitive -> el.contentOrNull.orEmpty()
+        is JsonObject -> el.str("value").orEmpty()
+        else -> ""
+    }
+    return IsbnLookupResult(
+        title = title,
+        authors = authorNames.joinToString("; "),
+        publisher = root.strings("publishers").firstOrNull().orEmpty(),
+        publicationYear = root.year("publish_date"),
+        isbn = identifiers.firstOrNull { it.filter(Char::isLetterOrDigit).uppercase() == requestedIsbn }
+            ?: identifiers.firstOrNull() ?: requestedIsbn,
+        coverUrl = covers.firstOrNull(),
+        language = (root.arr("languages").firstOrNull() as? JsonObject)?.str("key")?.let(::olLanguage),
+        description = htmlPlain(description),
+        exactIsbn = exact,
+        coverChoices = covers,
+    )
 }
 
-expect suspend fun fetchOpenLibraryJson(url: String): ByteArray?
+fun parseGoogleBooksOptions(json: String, requestedIsbn: String): List<IsbnLookupResult> {
+    val root = Json.parseToJsonElement(json) as? JsonObject ?: return emptyList()
+    return root.arr("items").mapNotNull { entry ->
+        val vol = (entry as? JsonObject)?.obj("volumeInfo") ?: return@mapNotNull null
+        val title = vol.str("title")?.trim().orEmpty()
+        if (title.isEmpty()) return@mapNotNull null
+        val ids = vol.arr("industryIdentifiers").mapNotNull { i ->
+            (i as? JsonObject)?.str("identifier")?.filter(Char::isLetterOrDigit)?.uppercase()
+        }
+        val exact = requestedIsbn in ids
+        // Never copy English or unrelated metadata under a Polish scanned ISBN.
+        if (!exact) return@mapNotNull null
+        val covers = vol.obj("imageLinks")?.let { link ->
+            listOf("extraLarge", "large", "medium", "small", "thumbnail", "smallThumbnail")
+                .mapNotNull { link.str(it) }
+                .mapNotNull(::safeGoogleCoverUrl).distinct()
+        }.orEmpty()
+        IsbnLookupResult(
+            title = title + (vol.str("subtitle")?.let { ": $it" } ?: ""),
+            authors = vol.strings("authors").joinToString("; "),
+            publisher = vol.str("publisher").orEmpty(),
+            publicationYear = vol.year("publishedDate"),
+            isbn = requestedIsbn,
+            coverUrl = covers.firstOrNull(),
+            source = "Google Books",
+            language = vol.str("language"),
+            description = htmlPlain(vol.str("description").orEmpty()),
+            exactIsbn = true,
+            coverChoices = covers,
+        )
+    }
+}
+
+fun safeGoogleCoverUrl(raw: String): String? {
+    val https = if (raw.startsWith("http://")) "https://" + raw.removePrefix("http://") else raw
+    return https.takeIf {
+        (it.startsWith("https://books.google.com/books/content?") ||
+         it.startsWith("https://books.googleusercontent.com/") ||
+         it.startsWith("https://books.google.pl/books/content?")) &&
+            it.length <= 1700
+    }
+}
+
+fun parseOpenLibraryWorkEditions(json: String, requestedIsbn: String): List<IsbnLookupResult> {
+    val root = Json.parseToJsonElement(json) as? JsonObject ?: return emptyList()
+    return root.arr("entries").mapNotNull { entry ->
+        val e = (entry as? JsonObject) ?: return@mapNotNull null
+        val ids = e.strings("isbn_13") + e.strings("isbn_10")
+        val exact = ids.any { it.filter(Char::isLetterOrDigit).uppercase() == requestedIsbn }
+        val lang = (e.arr("languages").firstOrNull() as? JsonObject)?.str("key")?.let(::olLanguage)
+        if (!exact && lang != "pl") return@mapNotNull null
+        val edition = parseOpenLibraryEdition(e.toString(), requestedIsbn) ?: return@mapNotNull null
+        edition.copy(
+            isbn = ids.firstOrNull { it.filter(Char::isLetterOrDigit).uppercase() == requestedIsbn }
+                ?: ids.firstOrNull().orEmpty(),
+            exactIsbn = exact,
+            language = lang,
+            source = "Open Library (inne wydanie)",
+        ).takeIf { it.isbn.isNotBlank() && isValidIsbn(it.isbn) }
+    }
+}
+
+fun rankIsbnEditions(
+    editions: List<IsbnLookupResult>, requestedIsbn: String,
+): List<IsbnLookupResult> = editions
+    .distinctBy { listOf(it.isbn.filter(Char::isLetterOrDigit).uppercase(), it.source, it.title, it.publisher) }
+    .sortedWith(
+        compareByDescending<IsbnLookupResult> {
+            it.exactIsbn && it.isbn.filter(Char::isLetterOrDigit).uppercase() == requestedIsbn
+        }.thenByDescending { it.language == "pl" }
+            .thenByDescending { it.publisher.isNotBlank() }
+            .thenByDescending { it.coverUrl != null }
+    )
+
+/** Prefer ISBN-specific editions; never silently choose a different-language work. */
+suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
+    val isbn = input.uppercase().filterNot { it == '-' || it.isWhitespace() }
+    require(isbn.isNotBlank() && isValidIsbn(isbn)) { "Podaj ISBN-10 lub ISBN-13" }
+    val candidates = mutableListOf<IsbnLookupResult>()
+    val exactJson = runCatching {
+        fetchCatalogJson("https://openlibrary.org/isbn/$isbn.json")?.decodeToString()
+    }.getOrNull()
+    val isbnEdition = exactJson
+        ?.let { runCatching { parseOpenLibraryEdition(it, isbn) }.getOrNull() }
+    if (isbnEdition != null) candidates += isbnEdition
+
+    // Google Books often has publisher, language and cover where Open Library
+    // ISBN-specific metadata is missing, particularly for Polish editions.
+    runCatching { fetchCatalogJson("https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn&maxResults=20") }
+        .getOrNull()
+        ?.let { runCatching { parseGoogleBooksOptions(it.decodeToString(), isbn) }.getOrDefault(emptyList()) }
+        ?.let(candidates::addAll)
+
+    val search = runCatching { fetchCatalogJson(
+        "https://openlibrary.org/search.json?isbn=$isbn&fields=title,author_name,publisher,first_publish_year,cover_i,key&limit=5"
+    ) }.getOrNull()?.let { runCatching { parseOpenLibraryResponse(it.decodeToString(), isbn) }.getOrNull() }
+    if (candidates.isEmpty() && search != null) candidates += search
+
+    // Discover related Polish editions but never silently select them.
+    val workKey = exactJson?.let { raw ->
+        runCatching {
+            (Json.parseToJsonElement(raw) as? JsonObject)?.arr("works")
+                ?.firstOrNull()?.let { item -> (item as? JsonObject)?.str("key") }
+        }.getOrNull()
+    }?.takeIf { Regex("/works/OL[0-9]+W").matches(it) }
+    if (workKey != null) {
+        runCatching { fetchCatalogJson("https://openlibrary.org$workKey/editions.json?limit=70") }
+            .getOrNull()?.let { runCatching { parseOpenLibraryWorkEditions(it.decodeToString(), isbn) }
+                .getOrDefault(emptyList()) }
+            ?.let(candidates::addAll)
+    }
+    val ranked = rankIsbnEditions(candidates, isbn).take(18)
+    val covers = ranked.flatMap { it.coverChoices + listOfNotNull(it.coverUrl) }
+        .distinct().take(25)
+    return IsbnLookupOptions(ranked, covers)
+}
+
+/** Old call kept for callers expecting one best match. */
+suspend fun lookupIsbn(isbnInput: String): IsbnLookupResult? =
+    lookupIsbnOptions(isbnInput).editions.firstOrNull()
+
+expect suspend fun fetchCatalogJson(url: String): ByteArray?
