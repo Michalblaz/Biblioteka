@@ -59,7 +59,8 @@ fun App(repository: LibraryRepository) {
     var hostStatus by remember { mutableStateOf("") }
 
     DisposableEffect(lanHost, appearance.autoLanHost) {
-        if (appearance.autoLanHost && lanHost != null) {
+        val enabledForThisEffect = appearance.autoLanHost
+        if (enabledForThisEffect && lanHost != null) {
             try {
                 lanHost.start()
                 autoHostActive = true
@@ -75,7 +76,9 @@ fun App(repository: LibraryRepository) {
             hostStatus = if (lanHost == null) "" else "Automatyczny serwer wyłączony."
         }
         onDispose {
-            if (appearance.autoLanHost) {
+            // Capture the setting from this effect's lifetime, not the new value
+            // after it changes. Disabling auto-host must close the listener.
+            if (enabledForThisEffect) {
                 lanHost?.stop()
                 autoHostActive = false
             }
