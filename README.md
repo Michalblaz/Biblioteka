@@ -1,5 +1,12 @@
 # Biblioteka
 
+## M9 + M11 — masowe ISBN, wirtualny regał i statystyki
+- Kolejka masowego skanowania i zatwierdzania książek.
+- Trzeci katalog danych: Biblioteka Narodowa z dokładnym filtrem ISBN i MARC.
+- Wirtualne półki okładek oraz panel statystyk.
+- Instrukcja: docs/M9_MASOWY_SKAN_REGAL.md.
+
+
 ## M8 — kopie zapasowe
 Eksport oraz scalający import ZIP z katalogiem i okładkami w Ustawieniach.
 Instrukcja: docs/M8_KOPIA_ZAPASOWA.md.
