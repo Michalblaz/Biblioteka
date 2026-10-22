@@ -29,7 +29,9 @@ private fun JsonObject.strings(key: String) = arr(key).mapNotNull {
     (it as? JsonPrimitive)?.contentOrNull
 }
 private fun JsonObject.year(key: String): Int? =
-    str(key)?.take(4)?.toIntOrNull()?.takeIf { it in 1450..2100 }
+    str(key)?.let { date ->
+        Regex("(?:1[4-9]|20)\\d{2}").find(date)?.value?.toIntOrNull()
+    }?.takeIf { it in 1450..2100 }
 private fun cover(id: Int?) =
     id?.takeIf { it > 0 }?.let { "https://covers.openlibrary.org/b/id/$it-L.jpg?default=false" }
 private fun JsonObject.coverIds(): List<String> =
@@ -42,8 +44,8 @@ private fun olLanguage(code: String?): String? = when {
 }
 private fun htmlPlain(source: String): String =
     source.replace(Regex("<[^>]*>"), " ").replace("&amp;", "&")
-        .replace("&quot;", "\\"").replace("&#39;", "'")
-        .replace(Regex("\\\\s+"), " ").trim().take(2500)
+        .replace("&quot;", "\"").replace("&#39;", "'")
+        .replace(Regex("\\s+"), " ").trim().take(2500)
 
 /** Legacy parser remains available for older importer tests and search fallback. */
 fun parseOpenLibraryResponse(json: String, isbn: String): IsbnLookupResult? {
@@ -173,31 +175,35 @@ suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
     val isbn = input.uppercase().filterNot { it == '-' || it.isWhitespace() }
     require(isbn.isNotBlank() && isValidIsbn(isbn)) { "Podaj ISBN-10 lub ISBN-13" }
     val candidates = mutableListOf<IsbnLookupResult>()
-    val isbnEdition = fetchCatalogJson("https://openlibrary.org/isbn/$isbn.json")
-        ?.let { runCatching { parseOpenLibraryEdition(it.decodeToString(), isbn) }.getOrNull() }
+    val exactJson = runCatching {
+        fetchCatalogJson("https://openlibrary.org/isbn/$isbn.json")?.decodeToString()
+    }.getOrNull()
+    val isbnEdition = exactJson
+        ?.let { runCatching { parseOpenLibraryEdition(it, isbn) }.getOrNull() }
     if (isbnEdition != null) candidates += isbnEdition
 
     // Google Books often has publisher, language and cover where Open Library
     // ISBN-specific metadata is missing, particularly for Polish editions.
-    fetchCatalogJson("https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn&maxResults=20")
+    runCatching { fetchCatalogJson("https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn&maxResults=20") }
+        .getOrNull()
         ?.let { runCatching { parseGoogleBooksOptions(it.decodeToString(), isbn) }.getOrDefault(emptyList()) }
         ?.let(candidates::addAll)
 
-    val search = fetchCatalogJson(
+    val search = runCatching { fetchCatalogJson(
         "https://openlibrary.org/search.json?isbn=$isbn&fields=title,author_name,publisher,first_publish_year,cover_i,key&limit=5"
-    )?.let { runCatching { parseOpenLibraryResponse(it.decodeToString(), isbn) }.getOrNull() }
+    ) }.getOrNull()?.let { runCatching { parseOpenLibraryResponse(it.decodeToString(), isbn) }.getOrNull() }
     if (candidates.isEmpty() && search != null) candidates += search
 
     // Discover related Polish editions but never silently select them.
-    val workKey = isbnEdition?.let {
-        fetchCatalogJson("https://openlibrary.org/isbn/$isbn.json")
-            ?.decodeToString()
-            ?.let { raw -> (Json.parseToJsonElement(raw) as? JsonObject)?.arr("works") }
-            ?.firstOrNull()?.let { item -> (item as? JsonObject)?.str("key") }
+    val workKey = exactJson?.let { raw ->
+        runCatching {
+            (Json.parseToJsonElement(raw) as? JsonObject)?.arr("works")
+                ?.firstOrNull()?.let { item -> (item as? JsonObject)?.str("key") }
+        }.getOrNull()
     }?.takeIf { Regex("/works/OL[0-9]+W").matches(it) }
     if (workKey != null) {
-        fetchCatalogJson("https://openlibrary.org$workKey/editions.json?limit=70")
-            ?.let { runCatching { parseOpenLibraryWorkEditions(it.decodeToString(), isbn) }
+        runCatching { fetchCatalogJson("https://openlibrary.org$workKey/editions.json?limit=70") }
+            .getOrNull()?.let { runCatching { parseOpenLibraryWorkEditions(it.decodeToString(), isbn) }
                 .getOrDefault(emptyList()) }
             ?.let(candidates::addAll)
     }
