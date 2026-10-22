@@ -68,6 +68,7 @@ class LibraryBackupTest {
             first.delete(); second.delete()
             File(root, ref.removePrefix("cover:") + ".img").delete()
         }
+        Unit
     }
 
     @Test
@@ -89,6 +90,7 @@ class LibraryBackupTest {
                 zipBackupEntries(mapOf("../out.txt" to "danger".encodeToByteArray()))
             }
         } finally { receiver.close(); file.delete() }
+        Unit
     }
 
     @Test
@@ -107,5 +109,6 @@ class LibraryBackupTest {
             assertEquals("Inna lokalna wersja", b.books.value.single().title)
             a.close(); b.close()
         } finally { source.delete(); destination.delete() }
+        Unit
     }
 }
