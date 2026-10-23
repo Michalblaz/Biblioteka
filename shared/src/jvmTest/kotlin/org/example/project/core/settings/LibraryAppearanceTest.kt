@@ -18,9 +18,24 @@ class LibraryAppearanceTest {
             emblemRef = "cover:123e4567-e89b-12d3-a456-426614174001",
             backgroundDim = 63,
             useEmblemOnMissingCovers = true,
+            libraryName = "Pod Fioletowym Motylem",
+            showOpeningAnimation = false,
         )
         assertEquals(original, decodeAppearance(encodeAppearance(original)))
         assertEquals(LibraryAppearance(), decodeAppearance(encodeAppearance(LibraryAppearance())))
+    }
+
+    @Test
+    fun nameAndSplashSettingsRemainBackwardCompatible() {
+        val legacy = """{"version":1,"theme":"INK","dim":74,"background":null,"emblem":null}"""
+        val restored = decodeAppearance(legacy)
+        assertEquals("", restored.libraryName)
+        assertEquals(true, restored.showOpeningAnimation)
+
+        val named = restored.copy(libraryName = "Fioletowy Motyl", showOpeningAnimation = false)
+        assertEquals(named, decodeAppearance(encodeAppearance(named)))
+        assertEquals("", decodeAppearance(encodeAppearance(named.copy(libraryName = "   "))).libraryName)
+        assertEquals(64, decodeAppearance(encodeAppearance(named.copy(libraryName = "a".repeat(90)))).libraryName.length)
     }
 
     @Test
