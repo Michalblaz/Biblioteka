@@ -28,7 +28,7 @@ fun main() {
                 onCloseRequest = ::exitApplication,
                 title = "Biblioteka",
                 state = windowState,
-                icon = painterResource("biblioteka_icon.jpg"),
+                icon = painterResource("biblioteka_icon.png"),
                 onPreviewKeyEvent = { event ->
                     if (event.type != KeyEventType.KeyDown) {
                         false
