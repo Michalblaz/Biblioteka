@@ -1145,6 +1145,13 @@ private fun BookEditorDialog(
                     onScanned = { isbn = it },
                     onResult = { found ->
                         title = found.title
+                        isbn = found.isbn
+                        if (found.seriesName != null && seriesName.isBlank()) {
+                            seriesName = found.seriesName
+                        }
+                        if (found.seriesOrder != null && seriesOrder.isBlank()) {
+                            seriesOrder = found.seriesOrder.toString()
+                        }
                         if (found.authors.isNotBlank()) author = found.authors
                         if (found.publisher.isNotBlank()) publisher = found.publisher
                         if (found.publicationYear != null) year = found.publicationYear.toString()
@@ -1233,6 +1240,7 @@ private fun EditionEditorDialog(
                     isbn = isbn,
                     onScanned = { isbn = it },
                     onResult = { found ->
+                        isbn = found.isbn
                         if (found.publisher.isNotBlank()) publisher = found.publisher
                         if (found.publicationYear != null) year = found.publicationYear.toString()
                         if (found.coverUrl != null) coverUrl = found.coverUrl
