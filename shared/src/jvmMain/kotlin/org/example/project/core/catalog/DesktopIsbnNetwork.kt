@@ -9,8 +9,11 @@ actual suspend fun fetchCatalogJson(url: String): ByteArray? = withContext(Dispa
     require(
         url.matches(Regex("https://openlibrary\\.org/isbn/[A-Za-z0-9]+\\.json")) ||
         url.startsWith("https://openlibrary.org/search.json?isbn=") ||
+        url.matches(Regex("https://openlibrary\\.org/search\\.json\\?q=[A-Za-z0-9%._~-]+&fields=[a-z_,]+&limit=[0-9]+")) ||
+        url.matches(Regex("https://www\\.googleapis\\.com/books/v1/volumes\\?q=[A-Za-z0-9%._~-]+&maxResults=[0-9]+")) ||
         url.matches(Regex("https://openlibrary\\.org/works/OL[0-9]+W/editions\\.json\\?limit=[0-9]+")) ||
         url.matches(Regex("https://data\\.bn\\.org\\.pl/api/institutions/bibs\\.json\\?isbnIssn=[A-Za-z0-9]+&limit=[0-9]+")) ||
+        url.matches(Regex("https://data\\.bn\\.org\\.pl/api/networks/bibs\\.json\\?isbnIssn=[A-Za-z0-9]+&limit=[0-9]+")) ||
         url.matches(Regex("https://www\\.googleapis\\.com/books/v1/volumes\\?q=isbn:[A-Za-z0-9]+&maxResults=[0-9]+"))
     ) { "Nieobsługiwany adres katalogu" }
     val conn = URL(url).openConnection() as HttpURLConnection

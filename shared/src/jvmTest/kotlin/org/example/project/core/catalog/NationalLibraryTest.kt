@@ -31,6 +31,22 @@ class NationalLibraryTest {
         assertTrue(parsed[0].exactIsbn)
     }
     @Test
+    fun explicitMarcSeriesFieldsProvideNameAndVolumeNumber() {
+        val fixture = """{"bibs":[{"marc":{"fields":[
+          {"020":{"subfields":[{"a":"9780306406157"}]}},
+          {"245":{"subfields":[{"a":"Księga drugiego tomu"}]}},
+          {"490":{"subfields":[{"a":"Akademia Cienia ;"},{"v":"t. 2"}]}},
+          {"008":"170313s2023    pl           |000 f pol  "}
+        ]}}]}"""
+        val found = parseNationalLibraryRecords(
+            fixture, "9780306406157", "Połączone katalogi BN"
+        ).single()
+        assertEquals("Akademia Cienia", found.seriesName)
+        assertEquals(2, found.seriesOrder)
+        assertEquals("Połączone katalogi BN", found.source)
+    }
+
+    @Test
     fun isbn10MatchesEquivalentIsbn13ButNotDifferentEdition() {
         assertTrue(isEquivalentIsbn("0306406152", "9780306406157"))
         assertTrue(isEquivalentIsbn("9780306406157", "0306406152"))

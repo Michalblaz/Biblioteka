@@ -18,6 +18,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
@@ -43,6 +45,8 @@ import org.example.project.core.settings.LibraryAppearance
 import org.example.project.core.database.LibraryRepository
 import org.example.project.core.settings.LocalLibraryAppearance
 import org.example.project.core.catalog.IsbnLookupResult
+import org.example.project.core.catalog.IsbnLookupOptions
+import org.example.project.core.catalog.lookupIsbnOptions
 import org.example.project.core.catalog.lookupIsbn
 import org.example.project.core.media.readLibraryImage
 import org.example.project.core.media.saveLibraryImage
@@ -455,6 +459,18 @@ private fun LibraryOverview(
                     )
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            SeriesProgressPanel(
+                books = books,
+                chosenSeries = chosenSeries,
+                seriesTotals = appearance.seriesTotals,
+                onSetTotal = { name, count ->
+                    val key = seriesKey(name)
+                    val revised = appearance.seriesTotals.toMutableMap()
+                    if (count == null) revised.remove(key) else revised[key] = count
+                    onUpdateAppearance(appearance.copy(seriesTotals = revised))
+                },
+            )
         }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
@@ -1131,6 +1147,13 @@ private fun BookEditorDialog(
                     onScanned = { isbn = it },
                     onResult = { found ->
                         title = found.title
+                        isbn = found.isbn
+                        if (found.seriesName != null && seriesName.isBlank()) {
+                            seriesName = found.seriesName
+                        }
+                        if (found.seriesOrder != null && seriesOrder.isBlank()) {
+                            seriesOrder = found.seriesOrder.toString()
+                        }
                         if (found.authors.isNotBlank()) author = found.authors
                         if (found.publisher.isNotBlank()) publisher = found.publisher
                         if (found.publicationYear != null) year = found.publicationYear.toString()
@@ -1219,6 +1242,7 @@ private fun EditionEditorDialog(
                     isbn = isbn,
                     onScanned = { isbn = it },
                     onResult = { found ->
+                        isbn = found.isbn
                         if (found.publisher.isNotBlank()) publisher = found.publisher
                         if (found.publicationYear != null) year = found.publicationYear.toString()
                         if (found.coverUrl != null) coverUrl = found.coverUrl
@@ -1299,19 +1323,19 @@ private fun IsbnAssist(
     val scope = rememberCoroutineScope()
     var searching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var options by remember { mutableStateOf<IsbnLookupOptions?>(null) }
 
     fun find(code: String) {
-        if (searching) return
+        if (searching || !isValidIsbn(code) || code.isBlank()) return
         scope.launch {
             searching = true
             message = null
             try {
-                val data = withContext(Dispatchers.IO) { lookupIsbn(code) }
-                if (data == null) {
-                    message = "Nie znaleziono ISBN w Open Library. Możesz wpisać dane ręcznie."
+                val data = withContext(Dispatchers.IO) { lookupIsbnOptions(code) }
+                if (data.editions.isEmpty()) {
+                    message = "Nie znaleziono danych dla tego ISBN. Możesz wpisać je ręcznie."
                 } else {
-                    onResult(data)
-                    message = "Wczytano dane z Open Library. Sprawdź wydawnictwo, rok i okładkę — mogą dotyczyć innego wydania."
+                    options = data
                 }
             } catch (e: Exception) {
                 message = "Nie udało się pobrać danych: " + (e.message ?: "brak internetu")
@@ -1320,12 +1344,8 @@ private fun IsbnAssist(
             }
         }
     }
-
     val scan = rememberLibraryIsbnScanner(
-        onScanned = { code ->
-            onScanned(code)
-            find(code)
-        },
+        onScanned = { code -> onScanned(code); find(code) },
         onError = { message = it },
     )
     Row(
@@ -1335,7 +1355,7 @@ private fun IsbnAssist(
         OutlinedButton(
             onClick = { find(isbn) },
             enabled = !searching && isbn.isNotBlank() && isValidIsbn(isbn),
-        ) { Text(if (searching) "Pobieranie..." else "Pobierz dane po ISBN") }
+        ) { Text(if (searching) "Wyszukiwanie..." else "Znajdź wydania po ISBN") }
         if (scan != null) {
             OutlinedButton(onClick = scan, enabled = !searching) {
                 Text("Skanuj kod aparatem")
@@ -1344,6 +1364,100 @@ private fun IsbnAssist(
     }
     if (message != null) {
         Text(message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+    }
+    options?.let { available ->
+        var selected by remember(available) { mutableStateOf(0) }
+        var coverIndex by remember(selected) { mutableStateOf(0) }
+        val edition = available.editions.getOrNull(selected)
+        val covers = edition?.let { (it.coverChoices + listOfNotNull(it.coverUrl)).distinct() }.orEmpty()
+        AlertDialog(
+            onDismissRequest = { options = null },
+            title = { Text("Wybierz wydanie książki") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text("Sprawdź język, źródło i ISBN przed uzupełnieniem danych.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    available.editions.forEachIndexed { i, item ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                selected = i
+                                coverIndex = 0
+                            }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = selected == i,
+                                onClick = { selected = i; coverIndex = 0 },
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(item.title, fontSize = 13.sp)
+                                Text(
+                                    (if (item.exactIsbn) "Zgodny ISBN" else "Inne wydanie — sprawdź") +
+                                        " • " + (item.language ?: "język nieznany") +
+                                        " • " + item.source,
+                                    fontSize = 11.sp,
+                                )
+                                if (item.publisher.isNotBlank() || item.publicationYear != null) {
+                                    Text(
+                                        item.publisher + " " + (item.publicationYear?.toString() ?: ""),
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                    if (edition != null) {
+                        Text("ISBN: " + edition.isbn, fontSize = 12.sp)
+                        if (edition.seriesName != null) {
+                            Text("Seria: " + edition.seriesName +
+                                (edition.seriesOrder?.let { " • tom $it" } ?: ""),
+                                fontSize = 12.sp)
+                        }
+                    }
+                    if (covers.isNotEmpty() && edition != null) {
+                        Text("Okładka (" + (coverIndex + 1) + "/" + covers.size + ")",
+                            fontSize = 12.sp)
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            covers.forEachIndexed { i, url ->
+                                Column {
+                                    BookCover(edition.title,
+                                        BookEdition(id = "isbn-preview-$i", coverUrl = url),
+                                        Modifier.width(65.dp).clickable { coverIndex = i })
+                                    RadioButton(
+                                        selected = coverIndex == i,
+                                        onClick = { coverIndex = i },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = edition != null,
+                    onClick = {
+                        edition?.let {
+                            onResult(it.copy(coverUrl = covers.getOrNull(coverIndex) ?: it.coverUrl))
+                        }
+                        options = null
+                        message = "Uzupełniono wybrane dane. Sprawdź je przed zapisem."
+                    },
+                ) { Text("Użyj wydania") }
+            },
+            dismissButton = {
+                TextButton(onClick = { options = null }) { Text("Anuluj") }
+            },
+        )
     }
 }
 
