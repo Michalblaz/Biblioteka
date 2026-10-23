@@ -13,3 +13,5 @@ actual fun storeLibraryAppearance(value: LibraryAppearance) {
     prefs().put("settings", encodeAppearance(value))
     prefs().flush()
 }
+
+actual fun isDesktopPlatform(): Boolean = true
