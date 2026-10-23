@@ -2,6 +2,8 @@ package org.example.project.core.catalog
 
 import kotlinx.serialization.json.*
 import org.example.project.core.model.isValidIsbn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 data class IsbnLookupResult(
     val title: String,
@@ -14,6 +16,8 @@ data class IsbnLookupResult(
     val language: String? = null,
     val description: String = "",
     val exactIsbn: Boolean = true,
+    val seriesName: String? = null,
+    val seriesOrder: Int? = null,
     val coverChoices: List<String> = emptyList(),
 )
 
@@ -74,7 +78,7 @@ fun parseOpenLibraryEdition(
     val title = root.str("title")?.trim().orEmpty()
     if (title.isBlank()) return null
     val identifiers = root.strings("isbn_13") + root.strings("isbn_10")
-    val exact = identifiers.any { it.filter(Char::isLetterOrDigit).uppercase() == requestedIsbn }
+    val exact = identifiers.any { isEquivalentIsbn(it, requestedIsbn) }
     val covers = root.coverIds().distinct()
     val description = when (val el = root["description"]) {
         is JsonPrimitive -> el.contentOrNull.orEmpty()
@@ -93,6 +97,7 @@ fun parseOpenLibraryEdition(
         description = htmlPlain(description),
         exactIsbn = exact,
         coverChoices = covers,
+        seriesName = root.strings("series").firstOrNull()?.trim()?.takeIf(String::isNotBlank),
     )
 }
 
@@ -105,7 +110,7 @@ fun parseGoogleBooksOptions(json: String, requestedIsbn: String): List<IsbnLooku
         val ids = vol.arr("industryIdentifiers").mapNotNull { i ->
             (i as? JsonObject)?.str("identifier")?.filter(Char::isLetterOrDigit)?.uppercase()
         }
-        val exact = requestedIsbn in ids
+        val exact = ids.any { isEquivalentIsbn(it, requestedIsbn) }
         // Never copy English or unrelated metadata under a Polish scanned ISBN.
         if (!exact) return@mapNotNull null
         val covers = vol.obj("imageLinks")?.let { link ->
@@ -144,7 +149,7 @@ fun parseOpenLibraryWorkEditions(json: String, requestedIsbn: String): List<Isbn
     return root.arr("entries").mapNotNull { entry ->
         val e = (entry as? JsonObject) ?: return@mapNotNull null
         val ids = e.strings("isbn_13") + e.strings("isbn_10")
-        val exact = ids.any { it.filter(Char::isLetterOrDigit).uppercase() == requestedIsbn }
+        val exact = ids.any { isEquivalentIsbn(it, requestedIsbn) }
         val lang = (e.arr("languages").firstOrNull() as? JsonObject)?.str("key")?.let(::olLanguage)
         if (!exact && lang != "pl") return@mapNotNull null
         val edition = parseOpenLibraryEdition(e.toString(), requestedIsbn) ?: return@mapNotNull null
@@ -164,8 +169,9 @@ fun rankIsbnEditions(
     .distinctBy { listOf(it.isbn.filter(Char::isLetterOrDigit).uppercase(), it.source, it.title, it.publisher) }
     .sortedWith(
         compareByDescending<IsbnLookupResult> {
-            it.exactIsbn && it.isbn.filter(Char::isLetterOrDigit).uppercase() == requestedIsbn
+            it.exactIsbn && isEquivalentIsbn(it.isbn, requestedIsbn)
         }.thenByDescending { it.language == "pl" }
+            .thenByDescending { it.seriesName != null && it.seriesOrder != null }
             .thenByDescending { it.publisher.isNotBlank() }
             .thenByDescending { it.coverUrl != null }
     )
@@ -174,26 +180,46 @@ fun rankIsbnEditions(
 suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
     val isbn = input.uppercase().filterNot { it == '-' || it.isWhitespace() }
     require(isbn.isNotBlank() && isValidIsbn(isbn)) { "Podaj ISBN-10 lub ISBN-13" }
+    // Exact-edition catalogs are independent and often complement each other.
+    // Parallel bounded queries avoid serial network delays on weak mobile Wi-Fi.
     val candidates = mutableListOf<IsbnLookupResult>()
-    runCatching {
-        fetchCatalogJson("https://data.bn.org.pl/api/institutions/bibs.json?isbnIssn=$isbn&limit=10")
-    }.getOrNull()?.let { response ->
-        runCatching { parseNationalLibraryRecords(response.decodeToString(), isbn) }
-            .getOrDefault(emptyList()).let(candidates::addAll)
+    val exactJson: String?
+    coroutineScope {
+        val national = async {
+            runCatching {
+                fetchCatalogJson("https://data.bn.org.pl/api/institutions/bibs.json?isbnIssn=$isbn&limit=20")
+                    ?.decodeToString()
+                    ?.let { parseNationalLibraryRecords(it, isbn) }
+            }.getOrNull().orEmpty()
+        }
+        val sharedCatalog = async {
+            runCatching {
+                fetchCatalogJson("https://data.bn.org.pl/api/networks/bibs.json?isbnIssn=$isbn&limit=20")
+                    ?.decodeToString()?.let {
+                        parseNationalLibraryRecords(it, isbn, "Połączone katalogi BN")
+                    }
+            }.getOrNull().orEmpty()
+        }
+        val openLibrary = async {
+            runCatching {
+                fetchCatalogJson("https://openlibrary.org/isbn/$isbn.json")?.decodeToString()
+            }.getOrNull()
+        }
+        val google = async {
+            runCatching {
+                fetchCatalogJson("https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn&maxResults=30")
+                    ?.decodeToString()?.let { parseGoogleBooksOptions(it, isbn) }
+            }.getOrNull().orEmpty()
+        }
+        candidates.addAll(national.await())
+        candidates.addAll(sharedCatalog.await())
+        exactJson = openLibrary.await()
+        exactJson?.let { raw ->
+            runCatching { parseOpenLibraryEdition(raw, isbn) }.getOrNull()
+                ?.let(candidates::add)
+        }
+        candidates.addAll(google.await())
     }
-    val exactJson = runCatching {
-        fetchCatalogJson("https://openlibrary.org/isbn/$isbn.json")?.decodeToString()
-    }.getOrNull()
-    val isbnEdition = exactJson
-        ?.let { runCatching { parseOpenLibraryEdition(it, isbn) }.getOrNull() }
-    if (isbnEdition != null) candidates += isbnEdition
-
-    // Google Books often has publisher, language and cover where Open Library
-    // ISBN-specific metadata is missing, particularly for Polish editions.
-    runCatching { fetchCatalogJson("https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn&maxResults=20") }
-        .getOrNull()
-        ?.let { runCatching { parseGoogleBooksOptions(it.decodeToString(), isbn) }.getOrDefault(emptyList()) }
-        ?.let(candidates::addAll)
 
     val search = runCatching { fetchCatalogJson(
         "https://openlibrary.org/search.json?isbn=$isbn&fields=title,author_name,publisher,first_publish_year,cover_i,key&limit=5"
