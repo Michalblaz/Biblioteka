@@ -309,6 +309,30 @@ internal fun AppearanceSettingsPanel(
                 color = LibraryColors.Paper, fontSize = 13.sp)
         }
         HorizontalDivider()
+        Text("Dźwięk", style = MaterialTheme.typography.titleLarge, color = LibraryColors.Paper)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = appearance.openingMusic,
+                onCheckedChange = { onChange(appearance.copy(openingMusic = it)) },
+            )
+            Text("Muzyka podczas uruchamiania", color = LibraryColors.Paper)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = appearance.ambientMusic,
+                onCheckedChange = { onChange(appearance.copy(ambientMusic = it)) },
+            )
+            Text("Cicha muzyka w bibliotece", color = LibraryColors.Paper)
+        }
+        Text("Głośność: " + appearance.musicVolume + "%",
+            color = LibraryColors.Paper, fontSize = 13.sp)
+        Slider(
+            value = appearance.musicVolume.toFloat(),
+            onValueChange = { onChange(appearance.copy(musicVolume = it.toInt())) },
+            valueRange = 0f..100f,
+            steps = 19,
+        )
+        HorizontalDivider()
         Text("Motyw kolorystyczny", style = MaterialTheme.typography.titleLarge, color = LibraryColors.Paper)
         LibraryVisualTheme.entries.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
