@@ -65,28 +65,29 @@ internal fun LibraryOpeningSplash(
     val finish by rememberUpdatedState(onFinished)
     val hasTitle = remember(libraryName) { libraryName.isNotBlank() }
 
+    // Timing multiplied by 1.30 compared with M15, preserving all relative phases.
     LaunchedEffect(Unit) {
-        delay(120)
+        delay(156)
         coroutineScope {
             launch {
                 opened.animateTo(
                     1f,
-                    animationSpec = tween(1550, easing = FastOutSlowInEasing),
+                    animationSpec = tween(2015, easing = FastOutSlowInEasing),
                 )
             }
             launch {
-                delay(790)
+                delay(1027)
                 butterflies.animateTo(
                     1f,
-                    animationSpec = tween(1700, easing = LinearOutSlowInEasing),
+                    animationSpec = tween(2210, easing = LinearOutSlowInEasing),
                 )
             }
         }
         if (hasTitle) {
-            nameAlpha.animateTo(1f, animationSpec = tween(380))
-            delay(340)
+            nameAlpha.animateTo(1f, animationSpec = tween(494))
+            delay(442)
         } else {
-            delay(280)
+            delay(364)
         }
         finish()
     }
