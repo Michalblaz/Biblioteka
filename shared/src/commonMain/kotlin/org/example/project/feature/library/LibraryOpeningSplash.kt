@@ -67,7 +67,8 @@ internal fun LibraryOpeningSplash(
 
     // Timing multiplied by 1.30 compared with M15, preserving all relative phases.
     LaunchedEffect(Unit) {
-        delay(156)
+        // Show the first, slightly opened book frame briefly before it moves.
+        delay(220)
         coroutineScope {
             launch {
                 opened.animateTo(
@@ -202,9 +203,10 @@ private fun DrawScope.drawMagicAura(open: Float) {
 }
 
 private fun DrawScope.drawOrnateBook(progress: Float) {
-    val p = progress.coerceIn(0f, 1f)
-    val opening = ((p - 0.08f) / 0.72f).coerceIn(0f, 1f)
-    val closedOpacity = ((0.52f - p) / 0.36f).coerceIn(0f, 1f)
+    // The very first frame already uses the same page geometry as the rest
+    // of the animation. The earlier separate closed-cover drawing made the
+    // silhouette jump abruptly when it disappeared.
+    val opening = 0.30f + 0.70f * progress.coerceIn(0f, 1f)
 
     // Deep velvet-like shadow beneath the volume.
     drawOval(
@@ -216,68 +218,6 @@ private fun DrawScope.drawOrnateBook(progress: Float) {
         size = androidx.compose.ui.geometry.Size(466f, 82f),
     )
 
-    // Closed book is a real separate drawn cover, not a pasted-in app icon.
-    if (closedOpacity > 0f) {
-        val cover = Path().apply {
-            moveTo(-76f, -118f)
-            lineTo(73f, -110f)
-            quadraticTo(83f, -109f, 83f, -100f)
-            lineTo(83f, 72f)
-            quadraticTo(83f, 84f, 71f, 85f)
-            lineTo(-78f, 80f)
-            close()
-        }
-        val pages = Path().apply {
-            moveTo(-76f, 76f)
-            lineTo(80f, 78f)
-            lineTo(77f, 97f)
-            lineTo(-73f, 93f)
-            close()
-        }
-        drawPath(pages, Cream.copy(alpha = closedOpacity))
-        for (i in 0..4) {
-            drawLine(Gold.copy(alpha = closedOpacity * 0.65f),
-                Offset(-72f, 80f + i * 3f),
-                Offset(76f, 82f + i * 3f), strokeWidth = 0.9f)
-        }
-        drawPath(
-            cover,
-            Brush.linearGradient(
-                listOf(Color(0xFF3C2457), Color(0xFF150E2A), Color(0xFF563074)),
-                start = Offset(-76f, -118f), end = Offset(83f, 85f),
-            ),
-        )
-        drawPath(cover, Gold.copy(alpha = closedOpacity), style = Stroke(width = 2.8f))
-        val inner = Path().apply {
-            moveTo(-62f, -102f)
-            lineTo(61f, -96f)
-            lineTo(66f, 60f)
-            lineTo(-63f, 57f)
-            close()
-        }
-        drawPath(inner, Gold.copy(alpha = closedOpacity * 0.77f), style = Stroke(1.25f))
-        for (corner in listOf(
-            Offset(-55f, -94f), Offset(55f, -88f),
-            Offset(-54f, 51f), Offset(54f, 53f),
-        )) {
-            drawSpark(corner.x, corner.y, 6f, closedOpacity * 0.85f)
-        }
-        // Jewel and delicate wing engravings in the cover.
-        val jewel = Path().apply {
-            moveTo(0f, -65f)
-            cubicTo(25f, -24f, 19f, 8f, 0f, 23f)
-            cubicTo(-19f, 8f, -25f, -24f, 0f, -65f)
-        }
-        drawPath(jewel, Violet.copy(alpha = closedOpacity * 0.8f))
-        drawPath(jewel, Gold.copy(alpha = closedOpacity), style = Stroke(1.6f))
-        drawCircle(Cream.copy(alpha = closedOpacity), 4f, Offset(0f, -19f))
-        drawLine(Gold.copy(alpha = closedOpacity), Offset(-35f, -21f),
-            Offset(-13f, -13f), 1.2f)
-        drawLine(Gold.copy(alpha = closedOpacity), Offset(35f, -21f),
-            Offset(13f, -13f), 1.2f)
-    }
-
-    if (opening < 0.005f) return
     // Two raised dark-purple leather covers below the stack of parchment.
     val width = 18f + 172f * opening
     for (side in listOf(-1f, 1f)) {
@@ -367,11 +307,14 @@ private fun DrawScope.drawOrnateBook(progress: Float) {
         ),
         Offset(0f, -33f), Offset(0f, 95f), strokeWidth = 3.4f,
     )
-    if (opening > 0.35f) {
+    // A continuous fade rather than revealing a complete glowing circle
+    // at opening > 0.35 (another small but visible one-frame jump).
+    val glow = ((opening - 0.30f) / 0.70f).coerceIn(0f, 1f)
+    if (glow > 0f) {
         drawCircle(
             brush = Brush.radialGradient(
-                listOf(Cream.copy(alpha = 0.80f * opening),
-                    Lavender.copy(alpha = 0.28f * opening), Color.Transparent),
+                listOf(Cream.copy(alpha = 0.80f * glow),
+                    Lavender.copy(alpha = 0.28f * glow), Color.Transparent),
                 center = Offset.Zero, radius = 95f,
             ),
             radius = 95f,
