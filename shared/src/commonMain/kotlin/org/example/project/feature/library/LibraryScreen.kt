@@ -1356,20 +1356,27 @@ private fun CoverPickerSection(
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    val pick = rememberLibraryCoverPicker(
-        onPicked = { bytes ->
-            scope.launch {
-                saving = true
-                try {
-                    onCoverChanged(withContext(Dispatchers.IO) { saveLibraryImage(bytes) })
-                    message = "Okładka została skopiowana do prywatnego katalogu aplikacji."
-                } catch (e: Exception) {
-                    message = e.message ?: "Nie udało się zapisać zdjęcia"
-                } finally {
-                    saving = false
-                }
+    val saveSelected: (ByteArray) -> Unit = { bytes ->
+        scope.launch {
+            saving = true
+            message = null
+            try {
+                withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
+                val ref = withContext(Dispatchers.IO) { saveLibraryImage(bytes) }
+                onCoverChanged(ref)
+            } catch (e: Exception) {
+                message = e.message ?: "Nie udało się zapisać okładki"
+            } finally {
+                saving = false
             }
-        },
+        }
+    }
+    val pick = rememberLibraryCoverPicker(
+        onPicked = saveSelected,
+        onError = { message = it },
+    )
+    val camera = rememberLibraryCoverCamera(
+        onPicked = saveSelected,
         onError = { message = it },
     )
     Text("Okładka", style = MaterialTheme.typography.titleSmall)
@@ -1383,6 +1390,11 @@ private fun CoverPickerSection(
             OutlinedButton(onClick = pick, enabled = !saving) {
                 Text(if (saving) "Zapisywanie..." else "Wybierz zdjęcie")
             }
+            if (camera != null) {
+                OutlinedButton(onClick = camera, enabled = !saving) {
+                    Text("Zrób zdjęcie")
+                }
+            }
             if (coverUrl != null) {
                 OutlinedButton(onClick = { onCoverChanged(null) }, enabled = !saving) {
                     Text("Usuń okładkę")
@@ -1394,7 +1406,6 @@ private fun CoverPickerSection(
         Text(message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
     }
 }
-
 
 @Composable
 private fun ReadingTracker(
