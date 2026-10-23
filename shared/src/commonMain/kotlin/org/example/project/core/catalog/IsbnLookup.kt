@@ -183,7 +183,7 @@ suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
     // Exact-edition catalogs are independent and often complement each other.
     // Parallel bounded queries avoid serial network delays on weak mobile Wi-Fi.
     val candidates = mutableListOf<IsbnLookupResult>()
-    val exactJson: String?
+    var exactJson: String? = null
     coroutineScope {
         val national = async {
             runCatching {
