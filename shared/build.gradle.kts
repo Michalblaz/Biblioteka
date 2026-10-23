@@ -75,3 +75,7 @@ sqldelight {
         }
     }
 }
+
+compose.resources {
+    packageOfResClass = "org.example.project.resources"
+}
