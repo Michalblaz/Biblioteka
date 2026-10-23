@@ -76,7 +76,8 @@ internal fun SeriesProgressPanel(
             var totalDraft by remember(selected.name, selected.expectedTotal) {
                 mutableStateOf(selected.expectedTotal?.toString().orEmpty())
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 OutlinedTextField(
                     value = totalDraft,
                     onValueChange = { totalDraft = it.filter(Char::isDigit).take(3) },
@@ -85,7 +86,7 @@ internal fun SeriesProgressPanel(
                     label = { Text("Liczba tomów") },
                 )
                 OutlinedButton(
-                    enabled = totalDraft.toIntOrNull() in 1..999,
+                    enabled = totalDraft.toIntOrNull()?.let { it in 1..999 } == true,
                     onClick = { onSetTotal(selected.name, totalDraft.toIntOrNull()) },
                 ) { Text("Zapisz") }
                 if (selected.expectedTotal != null) {
