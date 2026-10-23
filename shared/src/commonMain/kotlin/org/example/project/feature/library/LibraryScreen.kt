@@ -455,6 +455,18 @@ private fun LibraryOverview(
                     )
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            SeriesProgressPanel(
+                books = books,
+                chosenSeries = chosenSeries,
+                seriesTotals = appearance.seriesTotals,
+                onSetTotal = { name, count ->
+                    val key = seriesKey(name)
+                    val revised = appearance.seriesTotals.toMutableMap()
+                    if (count == null) revised.remove(key) else revised[key] = count
+                    onUpdateAppearance(appearance.copy(seriesTotals = revised))
+                },
+            )
         }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
