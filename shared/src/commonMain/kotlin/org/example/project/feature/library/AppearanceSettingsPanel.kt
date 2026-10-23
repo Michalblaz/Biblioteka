@@ -28,6 +28,8 @@ import org.example.project.core.media.readLibraryImage
 import org.example.project.core.media.rememberLibraryCoverPicker
 import org.example.project.core.media.saveLibraryImage
 import org.example.project.core.settings.LibraryAppearance
+import org.example.project.core.settings.DesktopWindowMode
+import org.example.project.core.settings.isDesktopPlatform
 import org.example.project.core.database.LibraryRepository
 import org.example.project.core.backup.LibraryBackupArchive
 import org.example.project.core.backup.createLibraryBackupZip
@@ -254,6 +256,38 @@ internal fun AppearanceSettingsPanel(
             Text(syncStatus, fontSize = 12.sp, color = LibraryColors.Muted)
         }
         HorizontalDivider()
+        if (isDesktopPlatform()) {
+            Text("Tryb wyświetlania na komputerze",
+                style = MaterialTheme.typography.titleLarge, color = LibraryColors.Paper)
+            Text(
+                "Domyślnie Biblioteka uruchamia się na pełnym ekranie. " +
+                    "Możesz wrócić do zwykłego, skalowalnego okna w dowolnej chwili.",
+                color = LibraryColors.Muted, fontSize = 12.sp,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = appearance.desktopWindowMode == DesktopWindowMode.FULLSCREEN,
+                        onClick = {
+                            onChange(appearance.copy(desktopWindowMode = DesktopWindowMode.FULLSCREEN))
+                        },
+                    )
+                    Text("Pełny ekran (domyślnie)", color = LibraryColors.Paper)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = appearance.desktopWindowMode == DesktopWindowMode.WINDOWED,
+                        onClick = {
+                            onChange(appearance.copy(desktopWindowMode = DesktopWindowMode.WINDOWED))
+                        },
+                    )
+                    Text("Okno", color = LibraryColors.Paper)
+                }
+            }
+            Text("F11: tymczasowo przełącz tryb ekranu; Esc: wyjdź z pełnego ekranu.",
+                color = LibraryColors.Muted, fontSize = 11.sp)
+            HorizontalDivider()
+        }
         Text("Nazwa mojej biblioteki", style = MaterialTheme.typography.titleLarge,
             color = LibraryColors.Paper)
         Text(
