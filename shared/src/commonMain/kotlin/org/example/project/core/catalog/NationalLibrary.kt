@@ -6,7 +6,11 @@ private fun JsonObject.bnField(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull
 
 /** The API exposes MARC21 fields; use only records with matching ISBN-10/13. */
-fun parseNationalLibraryRecords(raw: String, requestedIsbn: String): List<IsbnLookupResult> {
+fun parseNationalLibraryRecords(
+    raw: String,
+    requestedIsbn: String,
+    sourceName: String = "Biblioteka Narodowa (MARC21)",
+): List<IsbnLookupResult> {
     val root = Json.parseToJsonElement(raw) as? JsonObject ?: return emptyList()
     val list = root["bibs"] as? JsonArray ?: return emptyList()
     return list.mapNotNull { item ->
@@ -42,6 +46,17 @@ fun parseNationalLibraryRecords(raw: String, requestedIsbn: String): List<IsbnLo
             "eng" -> "en"
             else -> null
         }
+        // 490 / 830 are explicit catalog series fields. Never infer a volume
+        // from an unrelated title or a vague Google Books search hit.
+        val seriesName = (get("490", "a") + get("830", "a"))
+            .firstOrNull()?.trim()?.trimEnd('.', ',', ':', '/', ';')?.take(180)
+            ?.takeIf(String::isNotBlank)
+        val seriesNumber = (get("490", "v") + get("830", "v"))
+            .firstOrNull()?.trim()?.let { v ->
+                Regex("(?i)(?:^|\\s)(?:t(?:om)?\\.?|vol\\.?|nr)\\s*(\\d{1,3})(?:\\b|$)")
+                    .find(v)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: Regex("^\\d{1,3}$").matchEntire(v)?.value?.toIntOrNull()
+            }?.takeIf { it in 1..999 }
         IsbnLookupResult(
             title = title,
             authors = person.trimEnd(',', '.', ' '),
@@ -49,9 +64,11 @@ fun parseNationalLibraryRecords(raw: String, requestedIsbn: String): List<IsbnLo
             publicationYear = year,
             isbn = requestedIsbn,
             coverUrl = null,
-            source = "Biblioteka Narodowa (MARC21)",
+            source = sourceName,
             language = language,
             exactIsbn = true,
+            seriesName = seriesName,
+            seriesOrder = seriesNumber,
         )
     }.distinctBy { listOf(it.title, it.publisher, it.publicationYear) }.take(15)
 }
