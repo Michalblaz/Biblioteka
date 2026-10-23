@@ -108,11 +108,6 @@ internal fun LibraryStatsView(
                 }
             }
         }
-        Text(
-            "Statystyki są liczone na podstawie zapisanych książek i statusów. " +
-                "Nie przypisujemy dat przeczytania, których aplikacja jeszcze nie przechowuje.",
-            color = LibraryColors.Muted, fontSize = 11.sp,
-        )
     }
 }
 
@@ -137,8 +132,6 @@ internal fun VirtualBookcaseView(
     ) {
         Text("Wirtualny regał",
             style = MaterialTheme.typography.titleLarge, color = LibraryColors.Paper)
-        Text("Książki na półkach — dotknij okładki, żeby otworzyć szczegóły.",
-            color = LibraryColors.Muted, fontSize = 12.sp)
         if (groups.isEmpty()) {
             Text("Dodaj książki, aby zobaczyć je na regale.", color = LibraryColors.Muted)
         }

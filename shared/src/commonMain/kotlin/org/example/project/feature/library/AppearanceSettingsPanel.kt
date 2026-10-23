@@ -184,9 +184,8 @@ internal fun AppearanceSettingsPanel(
     ) {
         Text("Kopia zapasowa", style = MaterialTheme.typography.titleLarge,
             color = LibraryColors.Paper)
-        Text("Zapisz lokalne książki, półki, wypożyczenia i okładki do archiwum ZIP. " +
-            "Nie zapisujemy haseł ani kluczy parowania. Import z inną biblioteką " +
-            "scala rekordy i nie nadpisuje konfliktów automatycznie.",
+        Text("Eksportuj książki i okładki do pliku ZIP lub przywróć je z kopii. " +
+            "Dane parowania nie są kopiowane.",
             color = LibraryColors.Muted, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = !backupBusy, onClick = {
@@ -225,12 +224,8 @@ internal fun AppearanceSettingsPanel(
                 Text("Automatycznie uruchamiaj serwer LAN na Windowsie",
                     color = LibraryColors.Paper, fontSize = 13.sp)
             }
-            Text(
-                "Nasłuch działa tylko wtedy, gdy Biblioteka jest otwarta. " +
-                    "Włączaj tę opcję wyłącznie na zaufanej sieci prywatnej. " +
-                    "Możesz ją wyłączyć w każdej chwili.",
-                color = LibraryColors.Muted, fontSize = 11.sp,
-            )
+            Text("Używaj tylko w zaufanej sieci. Serwer działa, gdy aplikacja jest otwarta.",
+                color = LibraryColors.Muted, fontSize = 11.sp)
             Text(
                 if (hostActive) "● Serwer włączony" else hostStatus,
                 color = if (hostActive) LibraryColors.Success else LibraryColors.Muted,
@@ -245,12 +240,8 @@ internal fun AppearanceSettingsPanel(
             Text("Automatycznie synchronizuj ze sparowanym komputerem",
                 color = LibraryColors.Paper, fontSize = 13.sp)
         }
-        Text(
-            "Gdy Biblioteka jest otwarta, sprawdzi sparowany komputer na początku i co 5 minut. " +
-                "Komputer musi mieć uruchomioną Bibliotekę i włączony serwer LAN. " +
-                "To nie jest synchronizacja działająca w tle po zamknięciu aplikacji.",
-            fontSize = 12.sp, color = LibraryColors.Muted,
-        )
+        Text("Synchronizacja co 5 minut, gdy obie aplikacje są otwarte.",
+            fontSize = 12.sp, color = LibraryColors.Muted)
         OutlinedButton(onClick = onSyncNow) { Text("Sprawdź sparowany komputer teraz") }
         if (syncStatus.isNotBlank()) {
             Text(syncStatus, fontSize = 12.sp, color = LibraryColors.Muted)
@@ -259,11 +250,8 @@ internal fun AppearanceSettingsPanel(
         if (isDesktopPlatform()) {
             Text("Tryb wyświetlania na komputerze",
                 style = MaterialTheme.typography.titleLarge, color = LibraryColors.Paper)
-            Text(
-                "Domyślnie Biblioteka uruchamia się na pełnym ekranie. " +
-                    "Możesz wrócić do zwykłego, skalowalnego okna w dowolnej chwili.",
-                color = LibraryColors.Muted, fontSize = 12.sp,
-            )
+            Text("Wybierz sposób wyświetlania aplikacji.",
+                color = LibraryColors.Muted, fontSize = 12.sp)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
@@ -290,16 +278,13 @@ internal fun AppearanceSettingsPanel(
         }
         Text("Nazwa mojej biblioteki", style = MaterialTheme.typography.titleLarge,
             color = LibraryColors.Paper)
-        Text(
-            "Nazwa jest opcjonalna. Jeżeli pozostawisz pole puste, animacja startowa nie wyświetli żadnego napisu. " +
-                "Zmiana dotyczy tego urządzenia, tak jak pozostałe ustawienia wyglądu.",
-            color = LibraryColors.Muted, fontSize = 12.sp,
-        )
+        Text("Pusta nazwa oznacza brak napisu podczas uruchamiania.",
+            color = LibraryColors.Muted, fontSize = 12.sp)
         var nameDraft by remember(appearance.libraryName) { mutableStateOf(appearance.libraryName) }
         OutlinedTextField(
             value = nameDraft,
             onValueChange = { nameDraft = it.take(64) },
-            label = { Text("Np. Pod Fioletowym Motylem") },
+            label = { Text("Nazwa biblioteki") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -323,15 +308,8 @@ internal fun AppearanceSettingsPanel(
             Text("Pokazuj animację książki i motyli przy uruchamianiu",
                 color = LibraryColors.Paper, fontSize = 13.sp)
         }
-        Text("Animację można także pominąć podczas jej odtwarzania.",
-            color = LibraryColors.Muted, fontSize = 11.sp)
-
         HorizontalDivider()
         Text("Motyw kolorystyczny", style = MaterialTheme.typography.titleLarge, color = LibraryColors.Paper)
-        Text(
-            "Zmiany widoczne od razu w całej aplikacji. Motyw i grafiki zapisują się lokalnie na tym urządzeniu.",
-            fontSize = 12.sp, color = LibraryColors.Muted,
-        )
         LibraryVisualTheme.entries.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { option ->
@@ -399,10 +377,6 @@ internal fun AppearanceSettingsPanel(
         HorizontalDivider()
         Text("Własna ikona Biblioteki", style = MaterialTheme.typography.titleLarge,
             color = LibraryColors.Paper)
-        Text(
-            "Grafika zastąpi symbol obok nazwy Biblioteki. Opcjonalnie może być używana na zastępczych okładkach.",
-            color = LibraryColors.Muted, fontSize = 12.sp,
-        )
         if (appearance.emblemRef != null) {
             Box(Modifier.size(95.dp).clip(RoundedCornerShape(16.dp))
                 .background(LibraryColors.Panel)) {
@@ -431,10 +405,8 @@ internal fun AppearanceSettingsPanel(
             Text("Używaj ikony na książkach bez okładki", color = LibraryColors.Paper,
                 fontSize = 13.sp)
         }
-        Text(
-            "Ta grafika zmienia ikonę wewnątrz Biblioteki, a nie ikonę systemową na pulpicie lub ekranie Androida.",
-            fontSize = 11.sp, color = LibraryColors.Muted,
-        )
+        Text("Ikona systemowa pozostaje bez zmian.",
+            fontSize = 11.sp, color = LibraryColors.Muted)
         OutlinedButton(onClick = { onChange(LibraryAppearance()) }) {
             Text("Przywróć wszystkie ustawienia wyglądu")
         }

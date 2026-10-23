@@ -233,11 +233,8 @@ private fun LibrarySidebar(
             )
             Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(14.dp))
-        Spacer(Modifier.height(14.dp))
         Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onOpenSync) { Text("⇄ Synchronizacja LAN") }
-        Text("M5 • połączenie urządzeń", color = LibraryColors.Muted, fontSize = 11.sp)
     }
 }
 
@@ -385,13 +382,7 @@ private fun LibraryOverview(
             fontWeight = FontWeight.SemiBold,
             color = LibraryColors.Paper,
         )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Twoja prywatna kolekcja • zapis lokalny SQLite",
-            color = LibraryColors.Muted,
-            fontSize = 12.sp,
-        )
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             LibraryStatistic("Książki", books.size.toString(), Modifier.weight(1f))
             LibraryStatistic("Egzemplarze", books.sumOf { it.ownedCopyCount }.toString(), Modifier.weight(1f))
@@ -452,8 +443,6 @@ private fun LibraryOverview(
         }
         if (section == CatalogSection.SERIES) {
             Spacer(Modifier.height(12.dp))
-            Text("Wybierz serię; książki są ułożone według numerów tomów.",
-                color = LibraryColors.Muted, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = chosenSeries == null,
@@ -497,7 +486,7 @@ private fun LibraryOverview(
         Spacer(Modifier.height(10.dp))
         if (visible.isEmpty()) {
             Text(
-                "Brak pozycji spełniających wybrane kryteria.",
+                if (books.isEmpty()) "Dodaj pierwszą książkę." else "Brak książek w tej sekcji.",
                 color = LibraryColors.Muted,
             )
         } else {
@@ -779,13 +768,7 @@ private fun BookDetails(
             style = MaterialTheme.typography.titleLarge,
             color = LibraryColors.Paper,
         )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Wybierz wydanie, aby obejrzeć jego okładkę. Możesz ustawić dowolne jako główne.",
-            color = LibraryColors.Muted,
-            fontSize = 12.sp,
-        )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         Button(onClick = { addingEdition = true }) { Text("+ Dodaj wydanie") }
         Spacer(Modifier.height(14.dp))
 
@@ -869,11 +852,6 @@ private fun BookDetails(
                 }
             }
         }
-        Text(
-            "Wydania, egzemplarze i wybór okładki głównej są zapisywane lokalnie. Grafiki pozostają zastępcze — zdjęcia okładek dodamy później.",
-            color = LibraryColors.Muted,
-            fontSize = 11.sp,
-        )
         Spacer(Modifier.height(24.dp))
     }
 }
