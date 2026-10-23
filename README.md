@@ -1,5 +1,11 @@
 # Biblioteka
 
+## M13 — ikona nr 3 i tryb okna
+- Windows: domyślny pełny ekran, wybór Okno/Pełny ekran w Ustawieniach, F11/Esc.
+- Ikona książki z motylami (nr 3) w launcherze Androida, oknie Windows i MSI.
+- Bogatsze wizualnie otwieranie książki z przejściem w malowaną ilustrację.
+- Instrukcja: docs/M13_OKNO_I_IKONA.md.
+
 ## M12 — animacja startowa i własna nazwa biblioteki
 - Fioletowa książka otwierana w Compose oraz motyle wylatujące ze stron (Android i Windows).
 - Opcjonalna nazwa biblioteki ustawiana lokalnie w Ustawieniach; bez nazwy nie wyświetla się napis.

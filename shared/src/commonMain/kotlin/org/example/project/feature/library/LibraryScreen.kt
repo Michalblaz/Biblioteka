@@ -52,6 +52,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
+import org.jetbrains.compose.resources.painterResource
+import org.example.project.resources.Res
+import org.example.project.resources.biblioteka_icon
 import org.example.project.core.model.BookBinding
 import org.example.project.core.model.BookEdition
 import org.example.project.core.model.BookFormData
@@ -196,8 +199,12 @@ private fun LibrarySidebar(
                     contentScale = ContentScale.Fit,
                 )
             } else {
-                Text("▥", style = MaterialTheme.typography.titleLarge,
-                    color = LibraryColors.Brass)
+                Image(
+                    painter = painterResource(Res.drawable.biblioteka_icon),
+                    contentDescription = "Ikona Biblioteki",
+                    modifier = Modifier.size(31.dp).clip(RoundedCornerShape(7.dp)),
+                    contentScale = ContentScale.Fit,
+                )
             }
             Text(LocalLibraryAppearance.current.libraryName.ifBlank { "Biblioteka" },
                 maxLines = 2, overflow = TextOverflow.Ellipsis,

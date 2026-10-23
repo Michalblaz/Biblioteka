@@ -39,6 +39,19 @@ class LibraryAppearanceTest {
     }
 
     @Test
+    fun fullscreenIsTheDefaultAndModeSurvivesReload() {
+        assertEquals(DesktopWindowMode.FULLSCREEN, LibraryAppearance().desktopWindowMode)
+        assertEquals(
+            DesktopWindowMode.WINDOWED,
+            decodeAppearance(
+                encodeAppearance(LibraryAppearance(desktopWindowMode = DesktopWindowMode.WINDOWED))
+            ).desktopWindowMode,
+        )
+        val legacy = """{"version":1,"theme":"INK","background":null,"emblem":null}"""
+        assertEquals(DesktopWindowMode.FULLSCREEN, decodeAppearance(legacy).desktopWindowMode)
+    }
+
+    @Test
     fun automaticHostingIsOptInAndSurvivesRestart() {
         val initial = LibraryAppearance()
         assertEquals(false, initial.autoLanHost)

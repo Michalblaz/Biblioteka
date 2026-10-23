@@ -7,6 +7,13 @@ import org.example.project.core.designsystem.LibraryVisualTheme
  * Appearance is local to each device; not part of the SQLite book catalog or
  * the LAN snapshot. Images are private copies saved by LibraryMedia.
  */
+enum class DesktopWindowMode {
+    FULLSCREEN,
+    WINDOWED,
+}
+
+expect fun isDesktopPlatform(): Boolean
+
 data class LibraryAppearance(
     val theme: LibraryVisualTheme = LibraryVisualTheme.INK,
     val backgroundRef: String? = null,
@@ -17,6 +24,7 @@ data class LibraryAppearance(
     val autoLanHost: Boolean = false,
     val libraryName: String = "",
     val showOpeningAnimation: Boolean = true,
+    val desktopWindowMode: DesktopWindowMode = DesktopWindowMode.FULLSCREEN,
 )
 
 fun encodeAppearance(value: LibraryAppearance): String = buildJsonObject {
@@ -30,6 +38,7 @@ fun encodeAppearance(value: LibraryAppearance): String = buildJsonObject {
     put("autoLanHost", value.autoLanHost)
     put("libraryName", value.libraryName.trim().take(64))
     put("openingAnimation", value.showOpeningAnimation)
+    put("desktopWindowMode", value.desktopWindowMode.name)
 }.toString()
 
 fun decodeAppearance(input: String): LibraryAppearance {
@@ -56,6 +65,9 @@ fun decodeAppearance(input: String): LibraryAppearance {
         autoLanHost = root["autoLanHost"]?.jsonPrimitive?.booleanOrNull ?: false,
         libraryName = (root["libraryName"]?.jsonPrimitive?.contentOrNull ?: "").trim().take(64),
         showOpeningAnimation = root["openingAnimation"]?.jsonPrimitive?.booleanOrNull ?: true,
+        desktopWindowMode = DesktopWindowMode.entries.firstOrNull {
+            it.name == root["desktopWindowMode"]?.jsonPrimitive?.contentOrNull
+        } ?: DesktopWindowMode.FULLSCREEN,
     )
 }
 
