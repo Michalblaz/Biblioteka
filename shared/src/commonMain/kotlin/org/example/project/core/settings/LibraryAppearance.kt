@@ -28,6 +28,7 @@ data class LibraryAppearance(
     val ambientMusic: Boolean = true,
     val musicVolume: Int = 18,
     val audioRevision: Int = 0,
+    val seriesTotals: Map<String, Int> = emptyMap(),
     val desktopWindowMode: DesktopWindowMode = DesktopWindowMode.FULLSCREEN,
 )
 
@@ -46,6 +47,12 @@ fun encodeAppearance(value: LibraryAppearance): String = buildJsonObject {
     put("ambientMusic", value.ambientMusic)
     put("musicVolume", value.musicVolume.coerceIn(0, 100))
     put("audioRevision", value.audioRevision.coerceIn(0, 1000000))
+    put("seriesTotals", buildJsonObject {
+        value.seriesTotals.entries.take(200).forEach { (key, total) ->
+            val normalized = key.trim().lowercase().take(100)
+            if (normalized.isNotBlank() && total in 1..999) put(normalized, total)
+        }
+    })
     put("desktopWindowMode", value.desktopWindowMode.name)
 }.toString()
 
@@ -77,6 +84,13 @@ fun decodeAppearance(input: String): LibraryAppearance {
         ambientMusic = root["ambientMusic"]?.jsonPrimitive?.booleanOrNull ?: true,
         musicVolume = (root["musicVolume"]?.jsonPrimitive?.intOrNull ?: 18).coerceIn(0, 100),
         audioRevision = (root["audioRevision"]?.jsonPrimitive?.intOrNull ?: 0).coerceIn(0, 1000000),
+        seriesTotals = (root["seriesTotals"] as? JsonObject)?.entries.orEmpty()
+            .take(200).mapNotNull { (key, json) ->
+                val total = (json as? JsonPrimitive)?.intOrNull
+                key.trim().lowercase().take(100)
+                    .takeIf { it.isNotBlank() && total != null && total in 1..999 }
+                    ?.let { it to total!! }
+            }.toMap(),
         desktopWindowMode = DesktopWindowMode.entries.firstOrNull {
             it.name == root["desktopWindowMode"]?.jsonPrimitive?.contentOrNull
         } ?: DesktopWindowMode.FULLSCREEN,
