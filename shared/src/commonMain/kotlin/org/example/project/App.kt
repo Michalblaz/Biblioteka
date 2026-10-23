@@ -13,6 +13,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import org.example.project.core.audio.LibraryAudioMode
+import org.example.project.core.audio.createLibraryAudioPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -55,6 +60,30 @@ fun App(
     var appearance by remember { mutableStateOf(loadLibraryAppearance()) }
     // Snapshot the startup choice: editing preferences later must not replay the intro.
     var openingVisible by remember { mutableStateOf(appearance.showOpeningAnimation) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentLifecycle by lifecycleOwner.lifecycle.currentStateAsState()
+    val musicPlayer = remember { createLibraryAudioPlayer() }
+    DisposableEffect(musicPlayer) {
+        onDispose { musicPlayer.close() }
+    }
+    LaunchedEffect(
+        openingVisible,
+        appearance.openingMusic,
+        appearance.ambientMusic,
+        appearance.musicVolume,
+        currentLifecycle,
+    ) {
+        val mode = when {
+            !currentLifecycle.isAtLeast(Lifecycle.State.STARTED) -> LibraryAudioMode.SILENT
+            appearance.musicVolume == 0 -> LibraryAudioMode.SILENT
+            openingVisible && appearance.openingMusic -> LibraryAudioMode.OPENING
+            openingVisible -> LibraryAudioMode.SILENT
+            appearance.ambientMusic -> LibraryAudioMode.AMBIENT
+            else -> LibraryAudioMode.SILENT
+        }
+        musicPlayer.play(mode, appearance.musicVolume)
+    }
     val appearanceSaveLock = remember { Mutex() }
     var openBookId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
