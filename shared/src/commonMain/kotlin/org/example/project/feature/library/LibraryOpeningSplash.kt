@@ -5,8 +5,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +26,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,12 +37,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import org.example.project.resources.Res
+import org.example.project.resources.biblioteka_icon
+import org.jetbrains.compose.resources.painterResource
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -83,7 +91,23 @@ internal fun LibraryOpeningSplash(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Canvas(Modifier.size(artSize)) {
+            Box(Modifier.size(artSize), contentAlignment = Alignment.Center) {
+                // The chosen #3 butterfly/book illustration provides the detailed painted finish.
+                // Reveal it as the simplified folded-page silhouette opens.
+                Image(
+                    painter = painterResource(Res.drawable.biblioteka_icon),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize(0.92f)
+                        .clip(RoundedCornerShape(46.dp))
+                        .graphicsLayer {
+                            scaleX = 0.46f + 0.54f * open.value
+                            scaleY = 0.88f + 0.12f * open.value
+                            rotationX = 8f * (1f - open.value)
+                            alpha = ((open.value - 0.18f) / 0.72f).coerceIn(0f, 1f)
+                        },
+                )
+                Canvas(Modifier.fillMaxSize()) {
                 val unit = size.minDimension / 390f
                 withTransform({
                     translate(left = size.width / 2f, top = size.height * 0.68f)
@@ -92,7 +116,8 @@ internal fun LibraryOpeningSplash(
                     val progress = open.value
                     val spread = 12f + 132f * progress
                     val closedAlpha = (1f - progress * 2.0f).coerceIn(0f, 1f)
-                    val pageAlpha = (progress * 1.9f).coerceIn(0f, 1f)
+                    val pageAlpha = (progress * 1.9f).coerceIn(0f, 1f) *
+                        (1f - progress * 1.65f).coerceIn(0f, 1f)
                     val violet = Color(0xFFBA85E8)
                     val gold = Color(0xFFF2CFA8)
 
@@ -205,6 +230,7 @@ internal fun LibraryOpeningSplash(
                     }
                 }
             }
+            }
             if (libraryName.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -266,8 +292,17 @@ private fun DrawScope.butterfly(
         close()
     }
     val glow = color.copy(alpha = 0.75f * alpha)
-    drawPath(left, glow)
-    drawPath(right, glow)
+    val iridescent = Brush.linearGradient(
+        colors = listOf(
+            Color(0xFFFFFFFF).copy(alpha = 0.88f * alpha),
+            glow,
+            Color(0xFF8351C5).copy(alpha = 0.70f * alpha),
+        ),
+        start = Offset(x - wing, y - height),
+        end = Offset(x + wing, y + height),
+    )
+    drawPath(left, iridescent)
+    drawPath(right, iridescent)
     drawPath(left, Color.White.copy(alpha = 0.7f * alpha), style = Stroke(1.3f))
     drawPath(right, Color.White.copy(alpha = 0.7f * alpha), style = Stroke(1.3f))
     drawLine(Color(0xFFFAE4FF).copy(alpha = alpha),
