@@ -22,6 +22,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.example.project.core.designsystem.LibraryColors
+import org.example.project.core.audio.LibraryAudioMode
+import org.example.project.core.audio.rememberUserAudioPicker
+import org.example.project.core.audio.storeUserAudio
+import org.example.project.core.audio.hasUserAudio
+import org.example.project.core.audio.removeUserAudio
 import org.example.project.core.designsystem.LibraryVisualTheme
 import org.example.project.core.designsystem.paletteFor
 import org.example.project.core.media.readLibraryImage
@@ -145,6 +150,31 @@ internal fun AppearanceSettingsPanel(
             },
         )
     }
+    var audioError by remember { mutableStateOf<String?>(null) }
+    var audioBusy by remember { mutableStateOf(false) }
+    fun registerAudio(mode: LibraryAudioMode, bytes: ByteArray) {
+        scope.launch {
+            audioBusy = true
+            audioError = null
+            try {
+                withContext(Dispatchers.IO) { storeUserAudio(mode, bytes) }
+                onChange(appearance.copy(audioRevision = appearance.audioRevision + 1))
+            } catch (e: Exception) {
+                audioError = e.message ?: "Nie udało się zapisać WAV"
+            } finally {
+                audioBusy = false
+            }
+        }
+    }
+    val pickOpening = rememberUserAudioPicker(
+        onPicked = { registerAudio(LibraryAudioMode.OPENING, it) },
+        onError = { audioError = it },
+    )
+    val pickAmbient = rememberUserAudioPicker(
+        onPicked = { registerAudio(LibraryAudioMode.AMBIENT, it) },
+        onError = { audioError = it },
+    )
+
     val backgroundPicker = rememberLibraryCoverPicker(
         onPicked = { bytes ->
             scope.launch {
@@ -315,7 +345,7 @@ internal fun AppearanceSettingsPanel(
                 checked = appearance.openingMusic,
                 onCheckedChange = { onChange(appearance.copy(openingMusic = it)) },
             )
-            Text("Muzyka podczas uruchamiania", color = LibraryColors.Paper)
+            Text("Dźwięk otwierania książki", color = LibraryColors.Paper)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
@@ -324,6 +354,31 @@ internal fun AppearanceSettingsPanel(
             )
             Text("Cicha muzyka w bibliotece", color = LibraryColors.Paper)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = pickOpening, enabled = !audioBusy) {
+                Text(if (hasUserAudio(LibraryAudioMode.OPENING)) "Zmień dźwięk startowy" else "Wybierz dźwięk startowy")
+            }
+            if (hasUserAudio(LibraryAudioMode.OPENING)) {
+                TextButton(enabled = !audioBusy, onClick = {
+                    removeUserAudio(LibraryAudioMode.OPENING)
+                    onChange(appearance.copy(audioRevision = appearance.audioRevision + 1))
+                }) { Text("Przywróć") }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = pickAmbient, enabled = !audioBusy) {
+                Text(if (hasUserAudio(LibraryAudioMode.AMBIENT)) "Zmień lofi" else "Wybierz lofi")
+            }
+            if (hasUserAudio(LibraryAudioMode.AMBIENT)) {
+                TextButton(enabled = !audioBusy, onClick = {
+                    removeUserAudio(LibraryAudioMode.AMBIENT)
+                    onChange(appearance.copy(audioRevision = appearance.audioRevision + 1))
+                }) { Text("Przywróć") }
+            }
+        }
+        if (audioError != null) Text(audioError.orEmpty(),
+            color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        Text("Pliki WAV: mono, 16 kHz.", color = LibraryColors.Muted, fontSize = 11.sp)
         Text("Głośność: " + appearance.musicVolume + "%",
             color = LibraryColors.Paper, fontSize = 13.sp)
         Slider(

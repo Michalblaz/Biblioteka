@@ -72,6 +72,7 @@ fun App(
         appearance.openingMusic,
         appearance.ambientMusic,
         appearance.musicVolume,
+        appearance.audioRevision,
         currentLifecycle,
     ) {
         val mode = when {

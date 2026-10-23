@@ -44,10 +44,17 @@ private class AndroidLibraryAudioPlayer : LibraryAudioPlayer {
                 track = built
                 if (built.state != AudioTrack.STATE_INITIALIZED) return@Thread
                 built.play()
+                val imported = runCatching {
+                    loadUserAudio(mode)?.let(::parseUserWav)
+                }.getOrNull()
                 var position = 0L
                 while (alive.get() && !Thread.currentThread().isInterrupted &&
-                    !libraryAudioFinished(mode, position)) {
-                    val samples = makeLibraryAudio(mode, position, AUDIO_CHUNK, volume)
+                    (imported?.let { mode == LibraryAudioMode.AMBIENT ||
+                        position < it.size.toLong() } ?: !libraryAudioFinished(mode, position))) {
+                    val samples = if (imported != null) {
+                        customAudioChunk(imported, mode, position, AUDIO_CHUNK, volume)
+                    } else makeLibraryAudio(mode, position, AUDIO_CHUNK, volume)
+                    if (samples.isEmpty()) break
                     var written = 0
                     while (written < samples.size && alive.get()) {
                         val count = built.write(samples, written, samples.size - written,

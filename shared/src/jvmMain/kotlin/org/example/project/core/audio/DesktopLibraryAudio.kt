@@ -24,10 +24,17 @@ private class DesktopLibraryAudioPlayer : LibraryAudioPlayer {
                 line = output
                 output.open(format, AUDIO_CHUNK * 8)
                 output.start()
+                val imported = runCatching {
+                    loadUserAudio(mode)?.let(::parseUserWav)
+                }.getOrNull()
                 var position = 0L
                 while (alive.get() && !Thread.currentThread().isInterrupted &&
-                    !libraryAudioFinished(mode, position)) {
-                    val samples = makeLibraryAudio(mode, position, AUDIO_CHUNK, volume)
+                    (imported?.let { mode == LibraryAudioMode.AMBIENT ||
+                        position < it.size.toLong() } ?: !libraryAudioFinished(mode, position))) {
+                    val samples = if (imported != null) {
+                        customAudioChunk(imported, mode, position, AUDIO_CHUNK, volume)
+                    } else makeLibraryAudio(mode, position, AUDIO_CHUNK, volume)
+                    if (samples.isEmpty()) break
                     val bytes = ByteArray(samples.size * 2)
                     for (i in samples.indices) {
                         val sample = samples[i].toInt()
