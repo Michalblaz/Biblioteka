@@ -83,12 +83,8 @@ fun LanSyncDialog(
                 Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    "Synchronizacja LAN przenosi nowe książki, okładki i zmiany istniejących " +
-                        "książek. Gdy oba urządzenia zmieniły tę samą książkę, " +
-                        "aplikacja zachowa obie lokalne wersje i pokaże konflikt.",
-                    fontSize = 12.sp,
-                )
+                Text("Połącz urządzenia w tej samej sieci, aby synchronizować książki i okładki.",
+                    fontSize = 12.sp)
                 if (host != null) {
                     Text("1. Uruchom udostępnianie na Windows",
                         style = MaterialTheme.typography.titleSmall)
@@ -381,12 +377,8 @@ fun LanSyncDialog(
                     )
                 }
                 Text(
-                    "Usunięcia książek są synchronizowane przez trwałe znaczniki. " +
-                        "Konflikty można rozstrzygać poniżej, wybierając wersję lokalną " +
-                        "albo zdalną. Po zachowaniu lokalnej wersji uruchom synchronizację " +
-                        "ponownie, aby druga strona ją otrzymała. " +
-                        "Zmiany nazw półek pozostają w planie. " +
-                        "Nie publikuj portów LAN w internecie.",
+                    "Synchronizuj tylko w zaufanej sieci lokalnej. " +
+                        "W razie konfliktu wybierz wersję książki do zachowania.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
