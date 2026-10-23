@@ -38,6 +38,7 @@ import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.BookTracking
 import org.example.project.feature.library.LibraryScreen
+import org.example.project.feature.library.LibraryOpeningSplash
 import org.example.project.feature.library.LanSyncDialog
 import org.example.project.core.sync.syncTrustedLanComputerOnce
 import org.example.project.core.sync.createLanServer
@@ -48,6 +49,8 @@ fun App(repository: LibraryRepository) {
     val collections by repository.collections.collectAsState()
     val scope = rememberCoroutineScope()
     var appearance by remember { mutableStateOf(loadLibraryAppearance()) }
+    // Snapshot the startup choice: editing preferences later must not replay the intro.
+    var openingVisible by remember { mutableStateOf(appearance.showOpeningAnimation) }
     val appearanceSaveLock = remember { Mutex() }
     var openBookId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -137,6 +140,9 @@ fun App(repository: LibraryRepository) {
 
     BibliotekaTheme(appearance.theme) {
         CompositionLocalProvider(LocalLibraryAppearance provides appearance) {
+        if (openingVisible) {
+            LibraryOpeningSplash(appearance.libraryName) { openingVisible = false }
+        } else {
         LibraryScreen(
             books = books,
             collections = collections,
@@ -284,8 +290,9 @@ fun App(repository: LibraryRepository) {
                 save { repository.deleteCopy(bookId, copyId) }
             },
         )
+        }
 
-        if (syncOpen) {
+        if (!openingVisible && syncOpen) {
             LanSyncDialog(
                 repository,
                 onDismiss = { syncOpen = false },
@@ -293,7 +300,7 @@ fun App(repository: LibraryRepository) {
                 managedHost = autoHostActive && appearance.autoLanHost,
             )
         }
-        if (error != null) {
+        if (!openingVisible && error != null) {
             AlertDialog(
                 onDismissRequest = { error = null },
                 title = { Text("Błąd zapisu") },
