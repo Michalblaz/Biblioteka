@@ -24,6 +24,9 @@ data class LibraryAppearance(
     val autoLanHost: Boolean = false,
     val libraryName: String = "",
     val showOpeningAnimation: Boolean = true,
+    val openingMusic: Boolean = true,
+    val ambientMusic: Boolean = true,
+    val musicVolume: Int = 18,
     val desktopWindowMode: DesktopWindowMode = DesktopWindowMode.FULLSCREEN,
 )
 
@@ -38,6 +41,9 @@ fun encodeAppearance(value: LibraryAppearance): String = buildJsonObject {
     put("autoLanHost", value.autoLanHost)
     put("libraryName", value.libraryName.trim().take(64))
     put("openingAnimation", value.showOpeningAnimation)
+    put("openingMusic", value.openingMusic)
+    put("ambientMusic", value.ambientMusic)
+    put("musicVolume", value.musicVolume.coerceIn(0, 100))
     put("desktopWindowMode", value.desktopWindowMode.name)
 }.toString()
 
@@ -65,6 +71,9 @@ fun decodeAppearance(input: String): LibraryAppearance {
         autoLanHost = root["autoLanHost"]?.jsonPrimitive?.booleanOrNull ?: false,
         libraryName = (root["libraryName"]?.jsonPrimitive?.contentOrNull ?: "").trim().take(64),
         showOpeningAnimation = root["openingAnimation"]?.jsonPrimitive?.booleanOrNull ?: true,
+        openingMusic = root["openingMusic"]?.jsonPrimitive?.booleanOrNull ?: true,
+        ambientMusic = root["ambientMusic"]?.jsonPrimitive?.booleanOrNull ?: true,
+        musicVolume = (root["musicVolume"]?.jsonPrimitive?.intOrNull ?: 18).coerceIn(0, 100),
         desktopWindowMode = DesktopWindowMode.entries.firstOrNull {
             it.name == root["desktopWindowMode"]?.jsonPrimitive?.contentOrNull
         } ?: DesktopWindowMode.FULLSCREEN,

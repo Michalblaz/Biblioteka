@@ -18,6 +18,13 @@ expect fun rememberLibraryCoverPicker(
     onError: (String) -> Unit,
 ): () -> Unit
 
+/** Android only: capture a full-resolution photo for an edition cover. */
+@Composable
+expect fun rememberLibraryCoverCamera(
+    onPicked: (ByteArray) -> Unit,
+    onError: (String) -> Unit,
+): (() -> Unit)?
+
 /** Null on desktop: a USB barcode reader can still type into the ISBN input. */
 @Composable
 expect fun rememberLibraryIsbnScanner(

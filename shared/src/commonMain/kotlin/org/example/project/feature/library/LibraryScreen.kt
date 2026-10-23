@@ -47,6 +47,7 @@ import org.example.project.core.catalog.lookupIsbn
 import org.example.project.core.media.readLibraryImage
 import org.example.project.core.media.saveLibraryImage
 import org.example.project.core.media.rememberLibraryCoverPicker
+import org.example.project.core.media.rememberLibraryCoverCamera
 import org.example.project.core.media.rememberLibraryIsbnScanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -621,6 +622,48 @@ private fun BookDetails(
     var editingEditionId by remember(book.id) { mutableStateOf<String?>(null) }
     var deletingEditionId by remember(book.id) { mutableStateOf<String?>(null) }
     var deletingCopyId by remember(book.id) { mutableStateOf<String?>(null) }
+    val coverScope = rememberCoroutineScope()
+    var pendingCoverEdition by remember(book.id) { mutableStateOf<String?>(null) }
+    var savingCover by remember(book.id) { mutableStateOf(false) }
+    var coverMessage by remember(book.id) { mutableStateOf<String?>(null) }
+    val saveChosenCover: (ByteArray) -> Unit = { bytes ->
+        val editionId = pendingCoverEdition
+        val chosenEdition = book.editions.firstOrNull { it.id == editionId }
+        if (chosenEdition != null) {
+            coverScope.launch {
+                savingCover = true
+                coverMessage = null
+                try {
+                    // Confirm that the file really is an image before copying it.
+                    withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
+                    val ref = withContext(Dispatchers.IO) { saveLibraryImage(bytes) }
+                    onUpdateEdition(
+                        chosenEdition.id,
+                        EditionFormData(
+                            publisher = chosenEdition.publisher.orEmpty(),
+                            isbn = chosenEdition.isbn13.orEmpty(),
+                            publicationYear = chosenEdition.publicationYear,
+                            binding = chosenEdition.binding,
+                            coverUrl = ref,
+                        ),
+                    )
+                } catch (e: Exception) {
+                    coverMessage = e.message ?: "Nie udało się zmienić okładki"
+                } finally {
+                    savingCover = false
+                    pendingCoverEdition = null
+                }
+            }
+        }
+    }
+    val chooseCoverPhoto = rememberLibraryCoverPicker(
+        onPicked = saveChosenCover,
+        onError = { coverMessage = it; pendingCoverEdition = null },
+    )
+    val takeCoverPhoto = rememberLibraryCoverCamera(
+        onPicked = saveChosenCover,
+        onError = { coverMessage = it; pendingCoverEdition = null },
+    )
 
     if (addingEdition) {
         EditionEditorDialog(
@@ -769,6 +812,9 @@ private fun BookDetails(
             color = LibraryColors.Paper,
         )
         Spacer(Modifier.height(12.dp))
+        if (coverMessage != null) {
+            Text(coverMessage.orEmpty(), color = LibraryColors.Muted, fontSize = 12.sp)
+        }
         Button(onClick = { addingEdition = true }) { Text("+ Dodaj wydanie") }
         Spacer(Modifier.height(14.dp))
 
@@ -835,6 +881,27 @@ private fun BookDetails(
                             onClick = { deletingEditionId = edition.id },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         ) { Text("Usuń wydanie", fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            enabled = !savingCover,
+                            onClick = {
+                                pendingCoverEdition = edition.id
+                                chooseCoverPhoto()
+                            },
+                        ) {
+                            Text(if (edition.coverUrl == null) "Dodaj okładkę" else "Zmień okładkę",
+                                fontSize = 11.sp)
+                        }
+                        if (takeCoverPhoto != null) {
+                            OutlinedButton(
+                                enabled = !savingCover,
+                                onClick = {
+                                    pendingCoverEdition = edition.id
+                                    takeCoverPhoto()
+                                },
+                            ) { Text("Aparat", fontSize = 11.sp) }
+                        }
                     }
                     if (primary) {
                         Text("★ Główna okładka", color = LibraryColors.Brass, fontSize = 12.sp)
@@ -1289,20 +1356,27 @@ private fun CoverPickerSection(
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    val pick = rememberLibraryCoverPicker(
-        onPicked = { bytes ->
-            scope.launch {
-                saving = true
-                try {
-                    onCoverChanged(withContext(Dispatchers.IO) { saveLibraryImage(bytes) })
-                    message = "Okładka została skopiowana do prywatnego katalogu aplikacji."
-                } catch (e: Exception) {
-                    message = e.message ?: "Nie udało się zapisać zdjęcia"
-                } finally {
-                    saving = false
-                }
+    val saveSelected: (ByteArray) -> Unit = { bytes ->
+        scope.launch {
+            saving = true
+            message = null
+            try {
+                withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
+                val ref = withContext(Dispatchers.IO) { saveLibraryImage(bytes) }
+                onCoverChanged(ref)
+            } catch (e: Exception) {
+                message = e.message ?: "Nie udało się zapisać okładki"
+            } finally {
+                saving = false
             }
-        },
+        }
+    }
+    val pick = rememberLibraryCoverPicker(
+        onPicked = saveSelected,
+        onError = { message = it },
+    )
+    val camera = rememberLibraryCoverCamera(
+        onPicked = saveSelected,
         onError = { message = it },
     )
     Text("Okładka", style = MaterialTheme.typography.titleSmall)
@@ -1316,6 +1390,11 @@ private fun CoverPickerSection(
             OutlinedButton(onClick = pick, enabled = !saving) {
                 Text(if (saving) "Zapisywanie..." else "Wybierz zdjęcie")
             }
+            if (camera != null) {
+                OutlinedButton(onClick = camera, enabled = !saving) {
+                    Text("Zrób zdjęcie")
+                }
+            }
             if (coverUrl != null) {
                 OutlinedButton(onClick = { onCoverChanged(null) }, enabled = !saving) {
                     Text("Usuń okładkę")
@@ -1327,7 +1406,6 @@ private fun CoverPickerSection(
         Text(message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
     }
 }
-
 
 @Composable
 private fun ReadingTracker(

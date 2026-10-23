@@ -62,6 +62,23 @@ class LibraryAppearanceTest {
     }
 
     @Test
+    fun audioPreferencesAreOptionalAndPersisted() {
+        val original = LibraryAppearance(
+            openingMusic = false, ambientMusic = false, musicVolume = 0,
+        )
+        assertEquals(original, decodeAppearance(encodeAppearance(original)))
+        val legacy = """{"version":1,"theme":"INK","background":null,"emblem":null}"""
+        val fromLegacy = decodeAppearance(legacy)
+        assertTrue(fromLegacy.openingMusic)
+        assertTrue(fromLegacy.ambientMusic)
+        assertEquals(18, fromLegacy.musicVolume)
+        val unusual = decodeAppearance(
+            encodeAppearance(LibraryAppearance(musicVolume = 200))
+        )
+        assertEquals(100, unusual.musicVolume)
+    }
+
+    @Test
     fun invalidImageIdentifiersCannotAccessArbitraryPaths() {
         val malicious = """{"version":1,"theme":"INK","background":"cover:../../secret",
             "emblem":null,"dim":70,"missingCovers":false}"""

@@ -1,6 +1,11 @@
 package org.example.project.core.media
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.core.content.FileProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -15,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -108,6 +114,78 @@ actual fun rememberLibraryCoverPicker(
         }
     }
     return remember(launcher) { { launcher.launch("image/*") } }
+}
+
+@Composable
+actual fun rememberLibraryCoverCamera(
+    onPicked: (ByteArray) -> Unit,
+    onError: (String) -> Unit,
+): (() -> Unit)? {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tempFile = remember { mutableStateOf<File?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val photo = tempFile.value
+        tempFile.value = null
+        if (success && photo != null) {
+            scope.launch {
+                try {
+                    val bytes = withContext(Dispatchers.IO) { compressCoverPhoto(photo) }
+                    onPicked(bytes)
+                } catch (e: Exception) {
+                    onError(e.message ?: "Nie udało się zapisać zdjęcia okładki")
+                } finally {
+                    photo.delete()
+                }
+            }
+        } else {
+            photo?.delete()
+        }
+    }
+    return remember(launcher, context) {
+        {
+            try {
+                val folder = File(context.cacheDir, "camera-covers")
+                check(folder.isDirectory || folder.mkdirs()) { "Nie można otworzyć aparatu" }
+                val image = File.createTempFile("cover-", ".jpg", folder)
+                tempFile.value = image
+                val uri: Uri = FileProvider.getUriForFile(
+                    context, context.packageName + ".fileprovider", image,
+                )
+                launcher.launch(uri)
+            } catch (e: Exception) {
+                tempFile.value?.delete()
+                tempFile.value = null
+                onError(e.message ?: "Nie można uruchomić aparatu")
+            }
+        }
+    }
+}
+
+private fun compressCoverPhoto(photo: File): ByteArray {
+    require(photo.isFile && photo.length() > 0) { "Nie udało się zrobić zdjęcia" }
+    val dimensions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(photo.absolutePath, dimensions)
+    require(dimensions.outWidth > 0 && dimensions.outHeight > 0) { "Nieprawidłowe zdjęcie" }
+    val options = BitmapFactory.Options()
+    var sample = 1
+    while (dimensions.outWidth / sample > 1800 || dimensions.outHeight / sample > 2400) {
+        sample *= 2
+    }
+    options.inSampleSize = sample
+    val decoded = BitmapFactory.decodeFile(photo.absolutePath, options)
+        ?: throw IOException("Nie można odczytać zdjęcia")
+    return try {
+        val output = ByteArrayOutputStream()
+        require(decoded.compress(Bitmap.CompressFormat.JPEG, 84, output)) {
+            "Nie udało się zapisać zdjęcia"
+        }
+        output.toByteArray().also {
+            require(it.size in 1..MAX_IMAGE_BYTES) { "Zdjęcie jest zbyt duże" }
+        }
+    } finally {
+        decoded.recycle()
+    }
 }
 
 @Composable
