@@ -15,6 +15,8 @@ data class LibraryAppearance(
     val useEmblemOnMissingCovers: Boolean = false,
     val autoLanSync: Boolean = false,
     val autoLanHost: Boolean = false,
+    val libraryName: String = "",
+    val showOpeningAnimation: Boolean = true,
 )
 
 fun encodeAppearance(value: LibraryAppearance): String = buildJsonObject {
@@ -26,6 +28,8 @@ fun encodeAppearance(value: LibraryAppearance): String = buildJsonObject {
     put("missingCovers", value.useEmblemOnMissingCovers)
     put("autoLanSync", value.autoLanSync)
     put("autoLanHost", value.autoLanHost)
+    put("libraryName", value.libraryName.trim().take(64))
+    put("openingAnimation", value.showOpeningAnimation)
 }.toString()
 
 fun decodeAppearance(input: String): LibraryAppearance {
@@ -50,6 +54,8 @@ fun decodeAppearance(input: String): LibraryAppearance {
         useEmblemOnMissingCovers = root["missingCovers"]?.jsonPrimitive?.booleanOrNull ?: false,
         autoLanSync = root["autoLanSync"]?.jsonPrimitive?.booleanOrNull ?: false,
         autoLanHost = root["autoLanHost"]?.jsonPrimitive?.booleanOrNull ?: false,
+        libraryName = (root["libraryName"]?.jsonPrimitive?.contentOrNull ?: "").trim().take(64),
+        showOpeningAnimation = root["openingAnimation"]?.jsonPrimitive?.booleanOrNull ?: true,
     )
 }
 
