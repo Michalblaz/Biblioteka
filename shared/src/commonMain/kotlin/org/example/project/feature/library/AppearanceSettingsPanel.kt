@@ -254,6 +254,45 @@ internal fun AppearanceSettingsPanel(
             Text(syncStatus, fontSize = 12.sp, color = LibraryColors.Muted)
         }
         HorizontalDivider()
+        Text("Nazwa mojej biblioteki", style = MaterialTheme.typography.titleLarge,
+            color = LibraryColors.Paper)
+        Text(
+            "Nazwa jest opcjonalna. Jeżeli pozostawisz pole puste, animacja startowa nie wyświetli żadnego napisu. " +
+                "Zmiana dotyczy tego urządzenia, tak jak pozostałe ustawienia wyglądu.",
+            color = LibraryColors.Muted, fontSize = 12.sp,
+        )
+        var nameDraft by remember(appearance.libraryName) { mutableStateOf(appearance.libraryName) }
+        OutlinedTextField(
+            value = nameDraft,
+            onValueChange = { nameDraft = it.take(64) },
+            label = { Text("Np. Pod Fioletowym Motylem") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                enabled = nameDraft.trim() != appearance.libraryName,
+                onClick = { onChange(appearance.copy(libraryName = nameDraft.trim())) },
+            ) { Text("Zapisz nazwę") }
+            if (appearance.libraryName.isNotEmpty()) {
+                OutlinedButton(onClick = {
+                    nameDraft = ""
+                    onChange(appearance.copy(libraryName = ""))
+                }) { Text("Usuń nazwę") }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = appearance.showOpeningAnimation,
+                onCheckedChange = { onChange(appearance.copy(showOpeningAnimation = it)) },
+            )
+            Text("Pokazuj animację książki i motyli przy uruchamianiu",
+                color = LibraryColors.Paper, fontSize = 13.sp)
+        }
+        Text("Animację można także pominąć podczas jej odtwarzania.",
+            color = LibraryColors.Muted, fontSize = 11.sp)
+
+        HorizontalDivider()
         Text("Motyw kolorystyczny", style = MaterialTheme.typography.titleLarge, color = LibraryColors.Paper)
         Text(
             "Zmiany widoczne od razu w całej aplikacji. Motyw i grafiki zapisują się lokalnie na tym urządzeniu.",
