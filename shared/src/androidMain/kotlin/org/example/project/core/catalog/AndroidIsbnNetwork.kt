@@ -13,6 +13,7 @@ actual suspend fun fetchCatalogJson(url: String): ByteArray? = withContext(Dispa
         url.startsWith("https://openlibrary.org/search.json?isbn=") ||
         url.matches(Regex("https://openlibrary\\.org/works/OL[0-9]+W/editions\\.json\\?limit=[0-9]+")) ||
         url.matches(Regex("https://data\\.bn\\.org\\.pl/api/institutions/bibs\\.json\\?isbnIssn=[A-Za-z0-9]+&limit=[0-9]+")) ||
+        url.matches(Regex("https://data\\.bn\\.org\\.pl/api/networks/bibs\\.json\\?isbnIssn=[A-Za-z0-9]+&limit=[0-9]+")) ||
         url.matches(Regex("https://www\\.googleapis\\.com/books/v1/volumes\\?q=isbn:[A-Za-z0-9]+&maxResults=[0-9]+"))
     ) { "Nieobsługiwany adres katalogu" }
     val conn = URL(url).openConnection() as HttpURLConnection
