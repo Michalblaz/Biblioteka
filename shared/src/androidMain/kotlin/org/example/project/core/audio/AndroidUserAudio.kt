@@ -31,7 +31,7 @@ actual fun storeUserAudio(mode: LibraryAudioMode, bytes: ByteArray) {
 actual fun loadUserAudio(mode: LibraryAudioMode): ByteArray? = runCatching {
     musicFile(mode).takeIf { it.isFile && it.length() in 44..(5*1024*1024).toLong() }?.readBytes()
 }.getOrNull()
-actual fun hasUserAudio(mode: LibraryAudioMode): Boolean = loadUserAudio(mode) != null
+actual fun hasUserAudio(mode: LibraryAudioMode): Boolean = musicFile(mode).isFile
 actual fun removeUserAudio(mode: LibraryAudioMode) { musicFile(mode).delete() }
 
 @Composable
