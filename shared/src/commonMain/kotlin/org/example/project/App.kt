@@ -27,6 +27,7 @@ import org.example.project.core.media.readLibraryImage
 import org.example.project.core.media.saveLibraryImage
 import org.example.project.core.designsystem.BibliotekaTheme
 import org.example.project.core.settings.LibraryAppearance
+import org.example.project.core.settings.DesktopWindowMode
 import org.example.project.core.settings.LocalLibraryAppearance
 import org.example.project.core.settings.loadLibraryAppearance
 import org.example.project.core.settings.storeLibraryAppearance
@@ -44,7 +45,10 @@ import org.example.project.core.sync.syncTrustedLanComputerOnce
 import org.example.project.core.sync.createLanServer
 
 @Composable
-fun App(repository: LibraryRepository) {
+fun App(
+    repository: LibraryRepository,
+    onDesktopWindowModeChanged: (DesktopWindowMode) -> Unit = {},
+) {
     val books by repository.books.collectAsState()
     val collections by repository.collections.collectAsState()
     val scope = rememberCoroutineScope()
@@ -154,6 +158,9 @@ fun App(repository: LibraryRepository) {
             hostActive = autoHostActive,
             onSyncNow = { scope.launch { performAutoSync() } },
             onUpdateAppearance = { next ->
+                if (appearance.desktopWindowMode != next.desktopWindowMode) {
+                    onDesktopWindowModeChanged(next.desktopWindowMode)
+                }
                 appearance = next
                 save {
                     appearanceSaveLock.withLock {
