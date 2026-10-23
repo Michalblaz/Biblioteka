@@ -7,6 +7,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.example.project.core.catalog.SeriesCatalogSuggestion
+import org.example.project.core.catalog.discoverRelatedSeriesBooks
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,6 +30,12 @@ internal fun SeriesProgressPanel(
     val selected = chosenSeries?.let { selected ->
         series.firstOrNull { seriesKey(it.name) == seriesKey(selected) }
     }
+    val scope = rememberCoroutineScope()
+    var suggestions by remember(selected?.name) {
+        mutableStateOf<List<SeriesCatalogSuggestion>>(emptyList())
+    }
+    var lookupBusy by remember(selected?.name) { mutableStateOf(false) }
+    var lookupDone by remember(selected?.name) { mutableStateOf(false) }
     val allGaps = series.sumOf { it.possibleMissingCount }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (selected == null) {
@@ -94,6 +105,46 @@ internal fun SeriesProgressPanel(
                         onSetTotal(selected.name, null)
                         totalDraft = ""
                     }) { Text("Usuń") }
+                }
+            }
+            OutlinedButton(
+                enabled = !lookupBusy,
+                onClick = {
+                    scope.launch {
+                        lookupBusy = true
+                        lookupDone = false
+                        val matching = books.filter {
+                            seriesKey(it.seriesName.orEmpty()) == seriesKey(selected.name)
+                        }
+                        suggestions = withContext(Dispatchers.IO) {
+                            runCatching {
+                                discoverRelatedSeriesBooks(
+                                    selected.name,
+                                    matching.flatMap { it.authors }.distinct(),
+                                    matching.map { it.title }.toSet(),
+                                )
+                            }.getOrDefault(emptyList())
+                        }
+                        lookupBusy = false
+                        lookupDone = true
+                    }
+                },
+            ) { Text(if (lookupBusy) "Szukam..." else "Szukaj innych tytułów w katalogach") }
+            if (lookupDone) {
+                if (suggestions.isEmpty()) {
+                    Text("Brak pewnych propozycji w dostępnych katalogach.",
+                        color = LibraryColors.Muted, fontSize = 11.sp)
+                } else {
+                    Text("Propozycje z katalogów — zweryfikuj przynależność do serii.",
+                        color = LibraryColors.Muted, fontSize = 11.sp)
+                    suggestions.take(9).forEach { item ->
+                        Text(
+                            item.title + " • " + item.source +
+                                (item.isbn?.let { " • ISBN $it" } ?: "") +
+                                (if (item.explicitlyInSeries) " • katalog: seria" else " • niepotwierdzone"),
+                            color = LibraryColors.Paper, fontSize = 11.sp,
+                        )
+                    }
                 }
             }
             Text(
