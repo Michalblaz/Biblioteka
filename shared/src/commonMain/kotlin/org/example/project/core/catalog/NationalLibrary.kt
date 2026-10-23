@@ -49,7 +49,7 @@ fun parseNationalLibraryRecords(
         // 490 / 830 are explicit catalog series fields. Never infer a volume
         // from an unrelated title or a vague Google Books search hit.
         val seriesName = (get("490", "a") + get("830", "a"))
-            .firstOrNull()?.trim()?.trimEnd('.', ',', ':', '/', ';')?.take(180)
+            .firstOrNull()?.trim()?.trimEnd('.', ',', ':', '/', ';', ' ')?.trim()?.take(180)
             ?.takeIf(String::isNotBlank)
         val seriesNumber = (get("490", "v") + get("830", "v"))
             .firstOrNull()?.trim()?.let { v ->
