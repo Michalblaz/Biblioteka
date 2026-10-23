@@ -1,5 +1,11 @@
 # Biblioteka
 
+## M12 — animacja startowa i własna nazwa biblioteki
+- Fioletowa książka otwierana w Compose oraz motyle wylatujące ze stron (Android i Windows).
+- Opcjonalna nazwa biblioteki ustawiana lokalnie w Ustawieniach; bez nazwy nie wyświetla się napis.
+- Przełącznik animacji startowej, domyślnie włączony.
+- Instrukcja: docs/M12_ANIMACJA_STARTOWA.md.
+
 ## M10 — uruchamianie serwera z Windows
 Opcjonalny automatyczny serwer LAN, kiedy Biblioteka jest otwarta,
 bez konieczności pozostawiania okna synchronizacji.
