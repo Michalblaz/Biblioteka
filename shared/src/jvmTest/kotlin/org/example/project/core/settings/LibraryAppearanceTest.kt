@@ -39,6 +39,15 @@ class LibraryAppearanceTest {
     }
 
     @Test
+    fun seriesLengthIsOptionalAndLocallyRemembered() {
+        val chosen = LibraryAppearance(seriesTotals = mapOf("akademia cienia" to 7))
+        assertEquals(7, decodeAppearance(encodeAppearance(chosen))
+            .seriesTotals["akademia cienia"])
+        val legacy = """{"version":1,"theme":"INK","background":null,"emblem":null}"""
+        assertEquals(emptyMap(), decodeAppearance(legacy).seriesTotals)
+    }
+
+    @Test
     fun fullscreenIsTheDefaultAndModeSurvivesReload() {
         assertEquals(DesktopWindowMode.FULLSCREEN, LibraryAppearance().desktopWindowMode)
         assertEquals(
