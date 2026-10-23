@@ -199,7 +199,9 @@ private fun LibrarySidebar(
                 Text("▥", style = MaterialTheme.typography.titleLarge,
                     color = LibraryColors.Brass)
             }
-            Text("Biblioteka", style = MaterialTheme.typography.titleLarge,
+            Text(LocalLibraryAppearance.current.libraryName.ifBlank { "Biblioteka" },
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleLarge,
                 color = LibraryColors.Brass)
         }
         Spacer(Modifier.height(32.dp))
@@ -362,7 +364,7 @@ private fun LibraryOverview(
         }
         Text(
             when (section) {
-                CatalogSection.ALL -> "Moja biblioteka"
+                CatalogSection.ALL -> appearance.libraryName.ifBlank { "Moja biblioteka" }
                 CatalogSection.WISHLIST -> "Lista życzeń"
                 CatalogSection.READING -> "Aktualnie czytam"
                 CatalogSection.LOANS -> "Aktywne wypożyczenia"
