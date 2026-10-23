@@ -16,3 +16,5 @@ actual fun storeLibraryAppearance(value: LibraryAppearance) {
         "Nie udało się zapisać ustawień wyglądu"
     }
 }
+
+actual fun isDesktopPlatform(): Boolean = false
