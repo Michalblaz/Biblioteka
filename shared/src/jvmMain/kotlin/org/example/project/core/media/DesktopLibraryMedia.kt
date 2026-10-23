@@ -113,6 +113,12 @@ actual fun rememberLibraryCoverPicker(
 }
 
 @Composable
+actual fun rememberLibraryCoverCamera(
+    onPicked: (ByteArray) -> Unit,
+    onError: (String) -> Unit,
+): (() -> Unit)? = null
+
+@Composable
 actual fun rememberLibraryIsbnScanner(
     onScanned: (String) -> Unit,
     onError: (String) -> Unit,
