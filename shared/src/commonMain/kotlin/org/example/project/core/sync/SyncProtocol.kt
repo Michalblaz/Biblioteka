@@ -59,8 +59,6 @@ fun encodeSyncSnapshot(snapshot: SyncSnapshot): String = obj(
             "description" to st(b.description),
             "seriesName" to st(b.seriesName),
             "seriesOrder" to num(b.seriesOrder),
-            "genres" to JsonArray(b.genres.sorted().map(::JsonPrimitive)),
-            "tags" to JsonArray(b.tags.sorted().map(::JsonPrimitive)),
             "collectionIds" to JsonArray(b.collectionIds.map(::JsonPrimitive)),
             "primaryEditionId" to st(b.primaryEditionId),
             "tracking" to obj(
@@ -87,7 +85,17 @@ fun encodeSyncSnapshot(snapshot: SyncSnapshot): String = obj(
                     "dueAt" to num(loan.dueAtMillis), "returnedAt" to num(loan.returnedAtMillis),
                     "note" to st(loan.note))
             }),
-        )
+        ).let { legacy ->
+            // Exact legacy JSON when no labels were set: avoids false conflicts
+            // with existing devices and preserves historical SHA-256 baselines.
+            if (b.genres.isEmpty() && b.tags.isEmpty()) legacy
+            else JsonObject(legacy + buildMap {
+                if (b.genres.isNotEmpty())
+                    put("genres", JsonArray(b.genres.sorted().map(::JsonPrimitive)))
+                if (b.tags.isNotEmpty())
+                    put("tags", JsonArray(b.tags.sorted().map(::JsonPrimitive)))
+            })
+        }
     }),
 ).toString()
 
