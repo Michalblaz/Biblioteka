@@ -484,11 +484,38 @@ private fun LibraryOverview(
                 },
             )
         }
+        val availableGenres = books.flatMap { it.genres }.distinctBy { it.lowercase() }.sorted()
+        val availableTags = books.flatMap { it.tags }.distinctBy { it.lowercase() }.sorted()
+        if (section == CatalogSection.ALL || section == CatalogSection.COLLECTIONS ||
+            section == CatalogSection.SERIES) {
+            if (availableGenres.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = chosenGenre == null, onClick = { chosenGenre = null },
+                        label = { Text("Wszystkie gatunki") })
+                    availableGenres.forEach { genre ->
+                        FilterChip(selected = chosenGenre.equals(genre, ignoreCase = true),
+                            onClick = { chosenGenre = genre }, label = { Text(genre) })
+                    }
+                }
+            }
+            if (availableTags.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = chosenTag == null, onClick = { chosenTag = null },
+                        label = { Text("Wszystkie tagi") })
+                    availableTags.forEach { tag ->
+                        FilterChip(selected = chosenTag.equals(tag, ignoreCase = true),
+                            onClick = { chosenTag = tag }, label = { Text(tag) })
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
-            label = { Text("Szukaj po tytule, autorze, ISBN lub wydawnictwie") },
+            label = { Text("Szukaj po tytule, autorze, ISBN, gatunku lub tagu") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
