@@ -322,9 +322,13 @@ private fun LibraryOverview(
                 edition.isbn13?.contains(q, ignoreCase = true) == true ||
                     edition.publisher?.contains(q, ignoreCase = true) == true
             }
+        val filteredSection = section == CatalogSection.ALL ||
+            section == CatalogSection.COLLECTIONS || section == CatalogSection.SERIES
         matchesSection && matchesText &&
-            (chosenGenre == null || book.genres.any { it.equals(chosenGenre, true) }) &&
-            (chosenTag == null || book.tags.any { it.equals(chosenTag, true) })
+            (!filteredSection || chosenGenre == null ||
+                book.genres.any { it.equals(chosenGenre, true) }) &&
+            (!filteredSection || chosenTag == null ||
+                book.tags.any { it.equals(chosenTag, true) })
     }.let { found ->
         when {
             section == CatalogSection.SERIES -> found.sortedWith(
