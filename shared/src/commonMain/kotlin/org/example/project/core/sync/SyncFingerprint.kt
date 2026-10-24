@@ -14,7 +14,11 @@ fun bookSyncFingerprint(book: LibraryBook): String {
     // stay byte-identical after the wire protocol grows deletion/resolution fields,
     // otherwise every existing book would become a false conflict on upgrade.
     val envelope = encodeSyncSnapshot(SyncSnapshot(listOf(stable), emptyList()))
-    val canonicalV1 = envelope.replaceFirst(
+    // Preserve hashes for every legacy book without labels. New label fields
+    // only influence fingerprints after the user actually sets them.
+    val backwardsCompatible = envelope
+        .replace("\"genres\":[],\"tags\":[],", "")
+    val canonicalV1 = backwardsCompatible.replaceFirst(
         "\"version\":2,\"deletions\":[],\"resolutions\":[],",
         "\"version\":1,",
     )
