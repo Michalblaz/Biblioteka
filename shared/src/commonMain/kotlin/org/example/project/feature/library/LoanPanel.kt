@@ -76,12 +76,29 @@ fun LoanPanel(
         Text("Wypożyczenia", color = LibraryColors.Paper,
             style = MaterialTheme.typography.titleLarge)
         val active = book.activeLoans
-        Text("Aktywne: " + active.size + "  •  historia: " + book.loans.size,
-            color = LibraryColors.Brass, fontSize = 12.sp)
+        val borrowed = book.copies.filter { it.ownership == CopyOwnership.BORROWED }
+        Text(
+            "Wypożyczone komuś: " + active.size +
+                "  •  od innych: " + borrowed.size,
+            color = LibraryColors.Brass, fontSize = 12.sp,
+        )
 
-        if (active.isEmpty()) {
-            Text("Nikt obecnie nie wypożycza tego tytułu.", color = LibraryColors.Muted,
+        if (active.isEmpty() && borrowed.isEmpty()) {
+            Text("Brak aktywnych wypożyczeń.", color = LibraryColors.Muted,
                 fontSize = 12.sp)
+        }
+        if (borrowed.isNotEmpty()) {
+            Text("Pożyczone od innych", style = MaterialTheme.typography.titleMedium,
+                color = LibraryColors.Paper)
+            borrowed.forEach { copy ->
+                val edition = book.editions.firstOrNull { it.id == copy.editionId }
+                val who = copy.location?.removePrefix("Od: ")?.takeIf(String::isNotBlank)
+                Text(
+                    (who?.let { "Od: $it" } ?: "Osoba nieznana") +
+                        (edition?.publisher?.let { " · $it" } ?: ""),
+                    color = LibraryColors.Brass, fontSize = 12.sp,
+                )
+            }
         }
         active.forEach { loan ->
             LoanRow(loan, now) {
@@ -139,7 +156,7 @@ private fun LoanRow(loan: BookLoan, now: Long, action: (@Composable () -> Unit)?
     ) {
         Text(loan.borrower, color = LibraryColors.Paper,
             style = MaterialTheme.typography.titleSmall)
-        Text("Wypożyczono: " + formatLoanDate(loan.lentAtMillis),
+        Text("Wypożyczono: " + (if (loan.lentAtMillis <= 0L) "data nieznana" else formatLoanDate(loan.lentAtMillis)),
             color = LibraryColors.Muted, fontSize = 12.sp)
         if (loan.dueAtMillis != null) {
             Text(
