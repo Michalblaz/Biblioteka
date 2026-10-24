@@ -27,6 +27,7 @@ import org.example.project.core.model.CopyOwnership
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.ReadingStatus
 import org.example.project.core.model.BookFormData
+import org.example.project.core.model.normalizeBookLabels
 import org.example.project.db.LibraryDatabase
 
 class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryRepository {
@@ -82,6 +83,12 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
         }
     }
 
+    private fun writeBookLabels(bookId: String, genres: Set<String>, tags: Set<String>) {
+        queries.deleteLabelsForBook(bookId)
+        normalizeBookLabels(genres).forEach { queries.insertBookLabel(bookId, "genre", it) }
+        normalizeBookLabels(tags).forEach { queries.insertBookLabel(bookId, "tag", it) }
+    }
+
     private fun deleteStoredBookRows(id: String) {
         shelfQueries.deleteMembershipForBook(id)
         loanQueries.deleteLoansForBook(id)
@@ -89,6 +96,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
         queries.deleteCopiesForBook(id)
         queries.deleteEditionsForBook(id)
         queries.deleteAuthorsForBook(id)
+        queries.deleteLabelsForBook(id)
         queries.deleteBookById(id)
     }
 
@@ -118,6 +126,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 primary_edition_id = book.primaryEditionId, updated_at = currentTimeMillis(),
             )
         }
+        writeBookLabels(book.id, book.genres, book.tags)
         book.authors.forEachIndexed { index, author ->
             queries.insertAuthor(book.id, index.toLong(), author)
         }
@@ -499,6 +508,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                     primary_edition_id = book.primaryEditionId,
                     updated_at = currentTimeMillis(),
                 )
+                writeBookLabels(book.id, book.genres, book.tags)
                 book.authors.forEachIndexed { index, author ->
                     queries.insertAuthor(book.id, index.toLong(), author)
                 }
@@ -590,6 +600,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                     updated_at = currentTimeMillis(),
                     id = bookId,
                 )
+                writeBookLabels(bookId, changes.genres, changes.tags)
                 queries.deleteAuthorsForBook(bookId)
                 changes.authors().forEachIndexed { index, author ->
                     queries.insertAuthor(bookId, index.toLong(), author)
@@ -853,6 +864,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 queries.deleteCopiesForBook(bookId)
                 queries.deleteEditionsForBook(bookId)
                 queries.deleteAuthorsForBook(bookId)
+                queries.deleteLabelsForBook(bookId)
                 queries.deleteBookById(bookId)
             }
             items.value = readAll()
@@ -883,6 +895,7 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
     private fun readAll(): List<LibraryBook> {
         val membersByBook = shelfQueries.selectCollectionMembership().executeAsList().groupBy { it.book_id }
         val authors = queries.selectAllAuthors().executeAsList().groupBy { it.book_id }
+        val labels = queries.selectAllLabels().executeAsList().groupBy { it.book_id }
         val editions = queries.selectAllEditions().executeAsList().groupBy { it.book_id }
         val copies = queries.selectAllCopies().executeAsList().groupBy { it.edition_id }
         val trackingByBook = trackingQueries.selectAllTracking().executeAsList().associateBy { it.book_id }
@@ -895,6 +908,8 @@ class SqlDelightLibraryRepository(private val driver: SqlDriver) : LibraryReposi
                 description = row.description,
                 seriesName = row.series_name,
                 seriesOrder = row.series_order?.toInt(),
+                genres = labels[row.id].orEmpty().filter { it.kind == "genre" }.map { it.label }.toSet(),
+                tags = labels[row.id].orEmpty().filter { it.kind == "tag" }.map { it.label }.toSet(),
                 collectionIds = membersByBook[row.id].orEmpty().map { it.collection_id }.toSet(),
                 primaryEditionId = row.primary_edition_id,
                 loans = editionRows.flatMap { edition ->
