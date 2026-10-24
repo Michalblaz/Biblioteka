@@ -29,6 +29,8 @@ compose.desktop {
             windows {
                 iconFile.set(project.file("src/main/resources/biblioteka.ico"))
                 menuGroup = "Biblioteka"
+                menu = true
+                shortcut = true
                 dirChooser = true
                 perUserInstall = true
                 // Stable UpgradeCode so newer installers can replace an older one.
