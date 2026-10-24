@@ -54,7 +54,6 @@ jobs:
       - name: Zbuduj instalator EXE
         shell: pwsh
         run: .\gradlew.bat :desktopApp:packageExe --stacktrace
-        continue-on-error: true
       - name: Zbuduj instalator MSI
         shell: pwsh
         run: .\gradlew.bat :desktopApp:packageMsi --stacktrace
@@ -79,7 +78,7 @@ jobs:
         with:
           name: Biblioteka-Windows-instalator
           path: dist/installers/*
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
   android:
