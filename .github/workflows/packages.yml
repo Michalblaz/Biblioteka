@@ -1,0 +1,137 @@
+name: Biblioteka — instalatory Windows i Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'androidApp/**'
+      - 'desktopApp/**'
+      - 'shared/**'
+      - 'gradle/**'
+      - 'gradlew*'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - '.github/workflows/packages.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows — EXE, MSI i portable ZIP
+    runs-on: windows-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Buduj przenośną aplikację z własnym Java Runtime
+        shell: pwsh
+        run: .\gradlew.bat :desktopApp:createDistributable --stacktrace
+      - name: Przygotuj przenośną paczkę z Biblioteka.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $launcher = Get-ChildItem 'desktopApp/build/compose/binaries/main/app' -Filter Biblioteka.exe -File -Recurse | Select-Object -First 1
+          if (-not $launcher) { throw 'Nie znaleziono Biblioteka.exe wewnątrz dystrybucji' }
+          Compress-Archive -Path $launcher.Directory.FullName -DestinationPath dist/Biblioteka-Windows-portable.zip -Force
+          Write-Host 'Portable ZIP prepared'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Biblioteka-Windows-portable
+          path: dist/Biblioteka-Windows-portable.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Zbuduj instalator EXE
+        shell: pwsh
+        run: .\gradlew.bat :desktopApp:packageExe --stacktrace
+        continue-on-error: true
+      - name: Zbuduj instalator MSI
+        shell: pwsh
+        run: .\gradlew.bat :desktopApp:packageMsi --stacktrace
+        continue-on-error: true
+      - name: Skopiuj instalatory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = 'desktopApp/build/compose/binaries/main'
+          New-Item -ItemType Directory -Force -Path 'dist/installers' | Out-Null
+          if (Test-Path "$out/exe") {
+            Get-ChildItem "$out/exe" -Filter '*.exe' -File | ForEach-Object {
+              Copy-Item $_.FullName 'dist/installers/Biblioteka-Windows-installer.exe'
+            }
+          }
+          if (Test-Path "$out/msi") {
+            Get-ChildItem "$out/msi" -Filter '*.msi' -File | ForEach-Object {
+              Copy-Item $_.FullName 'dist/installers/Biblioteka-Windows-installer.msi'
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Biblioteka-Windows-instalator
+          path: dist/installers/*
+          if-no-files-found: warn
+          retention-days: 30
+
+  android:
+    name: Android — instalacyjny plik APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - name: Android SDK 36
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Zbuduj APK testowe i niepodpisane wydanie
+        run: bash ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease --stacktrace
+      - name: Przygotuj instalację z pliku
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BIBLIOTEKA_ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BIBLIOTEKA_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BIBLIOTEKA_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BIBLIOTEKA_ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp androidApp/build/outputs/apk/debug/androidApp-debug.apk dist/Biblioteka-Android-test.apk
+          if [[ -n "$KEYSTORE_BASE64" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            chmod 600 "$RUNNER_TEMP/release.jks"
+            TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+            UNSIGNED="androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk"
+            "$TOOLS/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/release-aligned.apk"
+            "$TOOLS/apksigner" sign \
+              --ks "$RUNNER_TEMP/release.jks" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:KEYSTORE_PASSWORD \
+              --key-pass env:KEY_PASSWORD \
+              --out dist/Biblioteka-Android-release.apk "$RUNNER_TEMP/release-aligned.apk"
+            "$TOOLS/apksigner" verify --verbose dist/Biblioteka-Android-release.apk
+            rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/release-aligned.apk"
+            echo 'Podpisana wersja Android-release.apk jest dostępna.'
+          else
+            echo 'Brak prywatnego klucza wydania: dostępna instalacyjna wersja testowa APK.'
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Biblioteka-Android-APK
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 30

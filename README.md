@@ -1,5 +1,12 @@
 # Biblioteka
 
+## Instalacja bez Android Studio
+Gotowe pliki Windows (instalator EXE/MSI lub wersja przenośna ZIP) i Android APK
+można pobrać w **[GitHub Actions — Instalatory](https://github.com/Michalblaz/Biblioteka/actions/workflows/packages.yml)**.
+Pełna instrukcja i informacje o bezpiecznych aktualizacjach:
+[Instalacja bez debugowania](docs/INSTALACJA_BEZ_DEBUGOWANIA.md).
+
+
 ## M13 — ikona nr 3 i tryb okna
 - Windows: domyślny pełny ekran, wybór Okno/Pełny ekran w Ustawieniach, F11/Esc.
 - Ikona książki z motylami (nr 3) w launcherze Androida, oknie Windows i MSI.

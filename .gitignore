@@ -17,3 +17,8 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+
+# Private Android release signing material (never commit signing keys).
+*.jks
+*.keystore
+*.p12
