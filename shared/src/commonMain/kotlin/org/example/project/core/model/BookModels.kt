@@ -13,6 +13,8 @@ data class LibraryBook(
     val description: String = "",
     val seriesName: String? = null,
     val seriesOrder: Int? = null,
+    val genres: Set<String> = emptySet(),
+    val tags: Set<String> = emptySet(),
     val collectionIds: Set<String> = emptySet(),
     val editions: List<BookEdition> = emptyList(),
     val copies: List<BookCopy> = emptyList(),

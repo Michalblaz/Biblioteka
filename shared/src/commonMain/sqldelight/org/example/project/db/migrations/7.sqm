@@ -1,0 +1,7 @@
+CREATE TABLE book_labels (
+ book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+ kind TEXT NOT NULL,
+ label TEXT NOT NULL,
+ PRIMARY KEY (book_id, kind, label)
+);
+CREATE INDEX book_labels_by_book ON book_labels(book_id);

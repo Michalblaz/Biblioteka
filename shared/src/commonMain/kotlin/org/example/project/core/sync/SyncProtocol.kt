@@ -85,7 +85,17 @@ fun encodeSyncSnapshot(snapshot: SyncSnapshot): String = obj(
                     "dueAt" to num(loan.dueAtMillis), "returnedAt" to num(loan.returnedAtMillis),
                     "note" to st(loan.note))
             }),
-        )
+        ).let { legacy ->
+            // Exact legacy JSON when no labels were set: avoids false conflicts
+            // with existing devices and preserves historical SHA-256 baselines.
+            if (b.genres.isEmpty() && b.tags.isEmpty()) legacy
+            else JsonObject(legacy + buildMap {
+                if (b.genres.isNotEmpty())
+                    put("genres", JsonArray(b.genres.sorted().map(::JsonPrimitive)))
+                if (b.tags.isNotEmpty())
+                    put("tags", JsonArray(b.tags.sorted().map(::JsonPrimitive)))
+            })
+        }
     }),
 ).toString()
 
@@ -110,6 +120,8 @@ fun decodeSyncSnapshot(source: String): SyncSnapshot {
             description = b.str("description").orEmpty(),
             seriesName = b.str("seriesName"),
             seriesOrder = b.int("seriesOrder"),
+            genres = normalizeBookLabels(b.arr("genres").mapNotNull { it.jsonPrimitive.contentOrNull }),
+            tags = normalizeBookLabels(b.arr("tags").mapNotNull { it.jsonPrimitive.contentOrNull }),
             collectionIds = b.arr("collectionIds").mapNotNull { it.jsonPrimitive.contentOrNull }.toSet(),
             primaryEditionId = b.str("primaryEditionId"),
             tracking = BookTracking(

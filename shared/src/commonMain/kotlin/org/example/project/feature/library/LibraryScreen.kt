@@ -71,8 +71,10 @@ import org.example.project.core.model.BookCollection
 import org.example.project.core.model.formatLoanDate
 import org.example.project.core.model.BookTracking
 import org.example.project.core.model.ReadingStatus
+import org.example.project.core.model.parseBookLabels
+import org.example.project.core.model.formatBookLabels
 
-private enum class CatalogSection { ALL, WISHLIST, READING, LOANS, SERIES, COLLECTIONS, SHELF, STATS, SETTINGS }
+private enum class CatalogSection { ALL, WISHLIST, READING, LOANS, SERIES, COLLECTIONS, REVIEW, SHELF, STATS, SETTINGS }
 private enum class CatalogSort { TITLE, AUTHOR, COPIES }
 @Composable
 fun LibraryScreen(
@@ -224,6 +226,7 @@ private fun LibrarySidebar(
             CatalogSection.LOANS to "⇄  Wypożyczenia",
             CatalogSection.SERIES to "▤  Serie książkowe",
             CatalogSection.COLLECTIONS to "▥  Kolekcje i półki",
+            CatalogSection.REVIEW to "⌕  Porządkowanie",
             CatalogSection.SHELF to "▤  Wirtualny regał",
             CatalogSection.STATS to "▥  Statystyki",
             CatalogSection.SETTINGS to "⚙  Ustawienia",
@@ -269,6 +272,8 @@ private fun LibraryOverview(
     var sort by remember { mutableStateOf(CatalogSort.TITLE) }
     var chosenSeries by remember { mutableStateOf<String?>(null) }
     var chosenCollectionId by remember { mutableStateOf<String?>(null) }
+    var chosenGenre by remember { mutableStateOf<String?>(null) }
+    var chosenTag by remember { mutableStateOf<String?>(null) }
     val seriesNames = books.mapNotNull { it.seriesName?.trim()?.takeIf(String::isNotEmpty) }
         .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
     var search by remember { mutableStateOf("") }
@@ -301,7 +306,7 @@ private fun LibraryOverview(
             CatalogSection.LOANS -> book.activeLoans.isNotEmpty()
             CatalogSection.SERIES -> !book.seriesName.isNullOrBlank() &&
                 (chosenSeries == null || book.seriesName.equals(chosenSeries, ignoreCase = true))
-            CatalogSection.SETTINGS, CatalogSection.SHELF, CatalogSection.STATS -> false
+            CatalogSection.SETTINGS, CatalogSection.SHELF, CatalogSection.STATS, CatalogSection.REVIEW -> false
             CatalogSection.COLLECTIONS -> if (chosenCollectionId == null) {
                 book.collectionIds.isNotEmpty()
             } else chosenCollectionId in book.collectionIds
@@ -311,11 +316,19 @@ private fun LibraryOverview(
             book.title.contains(q, ignoreCase = true) ||
             book.authors.any { it.contains(q, ignoreCase = true) } ||
             book.seriesName?.contains(q, ignoreCase = true) == true ||
+            book.genres.any { it.contains(q, ignoreCase = true) } ||
+            book.tags.any { it.contains(q, ignoreCase = true) } ||
             book.editions.any { edition ->
                 edition.isbn13?.contains(q, ignoreCase = true) == true ||
                     edition.publisher?.contains(q, ignoreCase = true) == true
             }
-        matchesSection && matchesText
+        val filteredSection = section == CatalogSection.ALL ||
+            section == CatalogSection.COLLECTIONS || section == CatalogSection.SERIES
+        matchesSection && matchesText &&
+            (!filteredSection || chosenGenre == null ||
+                book.genres.any { it.equals(chosenGenre, true) }) &&
+            (!filteredSection || chosenTag == null ||
+                book.tags.any { it.equals(chosenTag, true) })
     }.let { found ->
         when {
             section == CatalogSection.SERIES -> found.sortedWith(
@@ -332,19 +345,21 @@ private fun LibraryOverview(
     }
 
     Column(modifier.fillMaxSize().padding(if (desktop) 28.dp else 16.dp)) {
-        if (section == CatalogSection.SHELF || section == CatalogSection.STATS) {
+        if (section == CatalogSection.SHELF || section == CatalogSection.STATS || section == CatalogSection.REVIEW) {
             if (!desktop) {
                 OutlinedButton(onClick = { onSection(CatalogSection.ALL) }) {
                     Text("← Wróć do biblioteki")
                 }
             }
             Spacer(Modifier.height(8.dp))
-            if (section == CatalogSection.SHELF) {
-                VirtualBookcaseView(
+            when (section) {
+                CatalogSection.SHELF -> VirtualBookcaseView(
                     books, collections, onOpenBook, Modifier.weight(1f),
                 )
-            } else {
-                LibraryStatsView(books, Modifier.weight(1f))
+                CatalogSection.REVIEW -> LibraryQualityPanel(
+                    books, onOpenBook, Modifier.weight(1f),
+                )
+                else -> LibraryStatsView(books, Modifier.weight(1f))
             }
             return@Column
         }
@@ -379,6 +394,7 @@ private fun LibraryOverview(
                 CatalogSection.LOANS -> "Aktywne wypożyczenia"
                 CatalogSection.SERIES -> "Serie książkowe"
                 CatalogSection.COLLECTIONS -> "Moje kolekcje"
+                CatalogSection.REVIEW -> "Porządkowanie biblioteki"
                 CatalogSection.SHELF -> "Wirtualny regał"
                 CatalogSection.STATS -> "Statystyki"
                 CatalogSection.SETTINGS -> "Ustawienia"
@@ -417,6 +433,7 @@ private fun LibraryOverview(
                     CatalogSection.LOANS to "Pożyczone",
                     CatalogSection.SERIES to "Serie",
                     CatalogSection.COLLECTIONS to "Półki",
+            CatalogSection.REVIEW to "Porządkuj",
                     CatalogSection.SHELF to "Regał",
                     CatalogSection.STATS to "Statystyki",
                     CatalogSection.SETTINGS to "Ustawienia",
@@ -472,11 +489,38 @@ private fun LibraryOverview(
                 },
             )
         }
+        val availableGenres = books.flatMap { it.genres }.distinctBy { it.lowercase() }.sorted()
+        val availableTags = books.flatMap { it.tags }.distinctBy { it.lowercase() }.sorted()
+        if (section == CatalogSection.ALL || section == CatalogSection.COLLECTIONS ||
+            section == CatalogSection.SERIES) {
+            if (availableGenres.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = chosenGenre == null, onClick = { chosenGenre = null },
+                        label = { Text("Wszystkie gatunki") })
+                    availableGenres.forEach { genre ->
+                        FilterChip(selected = chosenGenre.equals(genre, ignoreCase = true),
+                            onClick = { chosenGenre = genre }, label = { Text(genre) })
+                    }
+                }
+            }
+            if (availableTags.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = chosenTag == null, onClick = { chosenTag = null },
+                        label = { Text("Wszystkie tagi") })
+                    availableTags.forEach { tag ->
+                        FilterChip(selected = chosenTag.equals(tag, ignoreCase = true),
+                            onClick = { chosenTag = tag }, label = { Text(tag) })
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
-            label = { Text("Szukaj po tytule, autorze, ISBN lub wydawnictwie") },
+            label = { Text("Szukaj po tytule, autorze, ISBN, gatunku lub tagu") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -699,6 +743,8 @@ private fun BookDetails(
                 description = book.description,
                 seriesName = book.seriesName.orEmpty(),
                 seriesOrder = book.seriesOrder,
+                genres = book.genres,
+                tags = book.tags,
                 publisher = book.primaryEdition?.publisher.orEmpty(),
                 isbn = book.primaryEdition?.isbn13.orEmpty(),
                 publicationYear = book.primaryEdition?.publicationYear,
@@ -1053,6 +1099,8 @@ private fun BookEditorDialog(
     var description by remember(initial) { mutableStateOf(initial?.description.orEmpty()) }
     var seriesName by remember(initial) { mutableStateOf(initial?.seriesName.orEmpty()) }
     var seriesOrder by remember(initial) { mutableStateOf(initial?.seriesOrder?.toString().orEmpty()) }
+    var genres by remember(initial) { mutableStateOf(formatBookLabels(initial?.genres.orEmpty())) }
+    var tags by remember(initial) { mutableStateOf(formatBookLabels(initial?.tags.orEmpty())) }
     var publisher by remember(initial) { mutableStateOf(initial?.publisher.orEmpty()) }
     var isbn by remember(initial) { mutableStateOf(initial?.isbn.orEmpty()) }
     var year by remember(initial) { mutableStateOf(initial?.publicationYear?.toString().orEmpty()) }
@@ -1104,6 +1152,16 @@ private fun BookEditorDialog(
                         if (!validSeries) Text("Wpisz nazwę serii i numer tomu od 0 do 10000.")
                     },
                     modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = genres, onValueChange = { genres = it },
+                    label = { Text("Gatunki (oddziel przecinkami)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = tags, onValueChange = { tags = it },
+                    label = { Text("Własne tagi (oddziel przecinkami)") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = description, onValueChange = { description = it },
@@ -1177,6 +1235,8 @@ private fun BookEditorDialog(
                             description = description.trim(),
                             seriesName = seriesName.trim(),
                             seriesOrder = seriesOrder.toIntOrNull(),
+                            genres = parseBookLabels(genres),
+                            tags = parseBookLabels(tags),
                             publisher = publisher.trim(),
                             isbn = isbn.trim(),
                             publicationYear = year.toIntOrNull(),
