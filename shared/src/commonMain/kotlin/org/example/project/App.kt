@@ -239,6 +239,8 @@ fun App(
                     description = form.description,
                     seriesName = form.seriesName.ifBlank { null },
                     seriesOrder = if (form.seriesName.isBlank()) null else form.seriesOrder,
+                    genres = form.genres,
+                    tags = form.tags,
                     editions = listOf(
                         BookEdition(
                             id = editionId,
