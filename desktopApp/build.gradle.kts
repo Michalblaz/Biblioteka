@@ -23,7 +23,7 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "Biblioteka"
             description = "Personal book collection"
-            packageVersion = "1.0.0"
+            packageVersion = "1.0.1"
             // Keep a compact bundled Java runtime (no separate Java install needed).
             modules("java.sql", "java.naming", "java.net.http", "jdk.crypto.ec")
             windows {
