@@ -429,6 +429,7 @@ private fun LibraryOverview(
                     CatalogSection.LOANS to "Pożyczone",
                     CatalogSection.SERIES to "Serie",
                     CatalogSection.COLLECTIONS to "Półki",
+            CatalogSection.REVIEW to "Porządkuj",
                     CatalogSection.SHELF to "Regał",
                     CatalogSection.STATS to "Statystyki",
                     CatalogSection.SETTINGS to "Ustawienia",
