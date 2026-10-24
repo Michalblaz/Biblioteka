@@ -59,6 +59,8 @@ fun encodeSyncSnapshot(snapshot: SyncSnapshot): String = obj(
             "description" to st(b.description),
             "seriesName" to st(b.seriesName),
             "seriesOrder" to num(b.seriesOrder),
+            "genres" to JsonArray(b.genres.sorted().map(::JsonPrimitive)),
+            "tags" to JsonArray(b.tags.sorted().map(::JsonPrimitive)),
             "collectionIds" to JsonArray(b.collectionIds.map(::JsonPrimitive)),
             "primaryEditionId" to st(b.primaryEditionId),
             "tracking" to obj(
@@ -110,6 +112,8 @@ fun decodeSyncSnapshot(source: String): SyncSnapshot {
             description = b.str("description").orEmpty(),
             seriesName = b.str("seriesName"),
             seriesOrder = b.int("seriesOrder"),
+            genres = normalizeBookLabels(b.arr("genres").mapNotNull { it.jsonPrimitive.contentOrNull }),
+            tags = normalizeBookLabels(b.arr("tags").mapNotNull { it.jsonPrimitive.contentOrNull }),
             collectionIds = b.arr("collectionIds").mapNotNull { it.jsonPrimitive.contentOrNull }.toSet(),
             primaryEditionId = b.str("primaryEditionId"),
             tracking = BookTracking(
