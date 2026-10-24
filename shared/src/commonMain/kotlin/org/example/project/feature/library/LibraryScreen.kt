@@ -67,6 +67,7 @@ import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.isValidIsbn
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.LibraryBook
+import org.example.project.core.model.CopyOwnership
 import org.example.project.core.model.BookCollection
 import org.example.project.core.model.formatLoanDate
 import org.example.project.core.model.BookTracking
@@ -303,7 +304,8 @@ private fun LibraryOverview(
             CatalogSection.ALL -> true
             CatalogSection.WISHLIST -> book.tracking.isWishlisted
             CatalogSection.READING -> book.tracking.readingStatus == ReadingStatus.READING
-            CatalogSection.LOANS -> book.activeLoans.isNotEmpty()
+            CatalogSection.LOANS -> book.activeLoans.isNotEmpty() ||
+                book.copies.any { it.ownership == CopyOwnership.BORROWED }
             CatalogSection.SERIES -> !book.seriesName.isNullOrBlank() &&
                 (chosenSeries == null || book.seriesName.equals(chosenSeries, ignoreCase = true))
             CatalogSection.SETTINGS, CatalogSection.SHELF, CatalogSection.STATS, CatalogSection.REVIEW -> false
@@ -391,7 +393,7 @@ private fun LibraryOverview(
                 CatalogSection.ALL -> appearance.libraryName.ifBlank { "Moja biblioteka" }
                 CatalogSection.WISHLIST -> "Lista życzeń"
                 CatalogSection.READING -> "Aktualnie czytam"
-                CatalogSection.LOANS -> "Aktywne wypożyczenia"
+                CatalogSection.LOANS -> "Wypożyczenia"
                 CatalogSection.SERIES -> "Serie książkowe"
                 CatalogSection.COLLECTIONS -> "Moje kolekcje"
                 CatalogSection.REVIEW -> "Porządkowanie biblioteki"
@@ -622,6 +624,18 @@ private fun LibraryBookCard(book: LibraryBook, onClick: () -> Unit) {
                     "⇄ " + loan.borrower +
                         (loan.dueAtMillis?.let { " · do " + formatLoanDate(it) } ?: "")
                 },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = LibraryColors.Brass,
+                fontSize = 11.sp,
+            )
+        }
+        val incoming = book.copies.filter { it.ownership == CopyOwnership.BORROWED }
+        if (incoming.isNotEmpty()) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                "↙ Pożyczone od innych" + incoming.firstNotNullOfOrNull { it.location }
+                    .orEmpty().removePrefix("Od: ").takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = LibraryColors.Brass,
