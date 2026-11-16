@@ -45,6 +45,7 @@ import org.example.project.core.designsystem.LibraryColors
 import org.example.project.core.settings.LibraryAppearance
 import org.example.project.core.database.LibraryRepository
 import org.example.project.core.settings.LocalLibraryAppearance
+import org.example.project.core.settings.isDesktopPlatform
 import org.example.project.core.catalog.IsbnLookupResult
 import org.example.project.core.catalog.IsbnLookupOptions
 import org.example.project.core.catalog.lookupIsbnOptions
@@ -127,13 +128,13 @@ fun LibraryScreen(
                 ))
             )
         }
-        val desktop = maxWidth >= 780.dp
+        val desktop = isDesktopPlatform() && maxWidth >= 780.dp
         Row(Modifier.fillMaxSize()) {
             if (desktop) {
                 LibrarySidebar(section = section, onSection = { section = it }, onOpenSync = onOpenSync)
             }
             val currentBook = books.firstOrNull { it.id == openBookId }
-            if (!desktop && currentBook != null) {
+            if (!isDesktopPlatform() && currentBook != null) {
                 LibraryBackHandler(enabled = true, onBack = onBack)
             }
             if (currentBook != null) {
@@ -165,7 +166,7 @@ fun LibraryScreen(
                     onDeleteCopy = { copyId -> onDeleteCopy(currentBook.id, copyId) },
                     modifier = Modifier.weight(1f),
                 )
-            } else if (!desktop) {
+            } else if (!isDesktopPlatform()) {
                 mobileStateHolder.SaveableStateProvider("mobile-library") {
                     MobileLibraryOverview(
                         books = books,
