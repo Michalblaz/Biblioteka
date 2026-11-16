@@ -178,7 +178,7 @@ private fun LoanRow(loan: BookLoan, now: Long, action: (@Composable () -> Unit)?
 }
 
 @Composable
-private fun LendDialog(
+internal fun LendDialog(
     onDismiss: () -> Unit,
     onSave: (String, Int?, String) -> Unit,
 ) {
