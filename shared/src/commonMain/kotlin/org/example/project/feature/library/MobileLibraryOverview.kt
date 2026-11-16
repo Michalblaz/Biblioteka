@@ -159,6 +159,8 @@ internal fun MobileLibraryOverview(
         }
     }
 
+    LibraryBackHandler(enabled = page != PhonePage.HOME) { navigateBack() }
+
     val ownedCopies = books.sumOf { it.ownedCopyCount }
     val selectedShelf = collections.firstOrNull { it.id == selectedShelfId }
     val pageTitle = when (page) {
