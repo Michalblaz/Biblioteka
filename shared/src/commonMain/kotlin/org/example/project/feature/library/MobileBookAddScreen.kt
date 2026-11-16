@@ -497,27 +497,15 @@ internal fun MobileBookAddScreen(
                 }
             }
 
-            if (coverUrl != null) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        BookCover(
-                            title = title,
-                            edition = BookEdition(id = "add-preview", coverUrl = coverUrl),
-                            modifier = Modifier.width(56.dp),
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text("Wybrana okładka", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Możesz ją zmienić w szczegółach.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+            item {
+                DiscoveryCard {
+                    CoverPickerSection(
+                        title = title,
+                        author = author,
+                        isbn = isbn,
+                        coverUrl = coverUrl,
+                        onCoverChanged = { coverUrl = it },
+                    )
                 }
             }
 
@@ -554,11 +542,6 @@ internal fun MobileBookAddScreen(
                     exit = shrinkVertically(animationSpec = tween(190)) + fadeOut(tween(120)),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CoverPickerSection(
-                            title = title,
-                            coverUrl = coverUrl,
-                            onCoverChanged = { coverUrl = it },
-                        )
                         OutlinedTextField(
                             value = publisher, onValueChange = { publisher = it },
                             label = { Text("Wydawnictwo") }, singleLine = true,
