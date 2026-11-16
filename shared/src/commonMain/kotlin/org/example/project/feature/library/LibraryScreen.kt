@@ -1133,6 +1133,7 @@ internal fun BookCover(
 internal fun BookEditorDialog(
     initial: BookFormData?,
     defaultWishlist: Boolean = false,
+    startWithPhoto: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (BookFormData) -> Unit,
 ) {
@@ -1149,6 +1150,7 @@ internal fun BookEditorDialog(
     var binding by remember(initial) { mutableStateOf(initial?.binding ?: BookBinding.UNKNOWN) }
     var coverUrl by remember(initial) { mutableStateOf(initial?.coverUrl) }
     var wishlistOnly by remember(initial) { mutableStateOf(initial?.wishlistOnly ?: defaultWishlist) }
+    var advancedExpanded by remember(initial) { mutableStateOf(initial != null) }
     val validIsbn = isValidIsbn(isbn)
     val validYear = year.isBlank() || (year.toIntOrNull()?.let { it in 1450..2100 } == true)
     val validSeries = seriesOrder.isBlank() ||
@@ -1181,6 +1183,50 @@ internal fun BookEditorDialog(
                     label = { Text("Autor (kilku oddziel średnikami)") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
+
+                OutlinedTextField(
+                    value = isbn, onValueChange = { isbn = it },
+                    label = { Text("ISBN-10 lub ISBN-13") },
+                    singleLine = true, isError = !validIsbn,
+                    supportingText = {
+                        if (!validIsbn) Text("ISBN musi mieć 10 lub 13 znaków (spacje i łączniki są dozwolone).")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                BookDiscoveryAssist(
+                    title = title,
+                    author = author,
+                    isbn = isbn,
+                    startWithPhoto = startWithPhoto,
+                    onTitle = { title = it },
+                    onAuthor = { author = it },
+                    onIsbn = { isbn = it },
+                    onCover = { coverUrl = it },
+                    onResult = { found ->
+                        title = found.title
+                        if (author.isBlank() && found.authors.isNotBlank()) author = found.authors
+                        // Unverified title matches must not silently replace scanned ISBN.
+                        if (isbn.isBlank() && found.isbn.isNotBlank()) isbn = found.isbn
+                        if (description.isBlank() && found.description.isNotBlank()) {
+                            description = found.description
+                        }
+                        if (found.seriesName != null && seriesName.isBlank()) {
+                            seriesName = found.seriesName
+                        }
+                        if (found.seriesOrder != null && seriesOrder.isBlank()) {
+                            seriesOrder = found.seriesOrder.toString()
+                        }
+                        if (publisher.isBlank() && found.publisher.isNotBlank()) publisher = found.publisher
+                        if (year.isBlank() && found.publicationYear != null) {
+                            year = found.publicationYear.toString()
+                        }
+                        if (coverUrl == null && found.coverUrl != null) coverUrl = found.coverUrl
+                    },
+                )
+                OutlinedButton(onClick = { advancedExpanded = !advancedExpanded }) {
+                    Text(if (advancedExpanded) "Ukryj dodatkowe pola" else "Więcej szczegółów (opcjonalnie)")
+                }
+                if (advancedExpanded) {
                 OutlinedTextField(
                     value = seriesName, onValueChange = { seriesName = it },
                     label = { Text("Seria (opcjonalnie)") },
@@ -1226,15 +1272,6 @@ internal fun BookEditorDialog(
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = isbn, onValueChange = { isbn = it },
-                    label = { Text("ISBN-10 lub ISBN-13") },
-                    singleLine = true, isError = !validIsbn,
-                    supportingText = {
-                        if (!validIsbn) Text("ISBN musi mieć 10 lub 13 znaków (spacje i łączniki są dozwolone).")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
                     value = year, onValueChange = { year = it },
                     label = { Text("Rok wydania") },
                     singleLine = true, isError = !validYear,
@@ -1242,24 +1279,7 @@ internal fun BookEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 BindingSelector(binding, onChange = { binding = it })
-                IsbnAssist(
-                    isbn = isbn,
-                    onScanned = { isbn = it },
-                    onResult = { found ->
-                        title = found.title
-                        isbn = found.isbn
-                        if (found.seriesName != null && seriesName.isBlank()) {
-                            seriesName = found.seriesName
-                        }
-                        if (found.seriesOrder != null && seriesOrder.isBlank()) {
-                            seriesOrder = found.seriesOrder.toString()
-                        }
-                        if (found.authors.isNotBlank()) author = found.authors
-                        if (found.publisher.isNotBlank()) publisher = found.publisher
-                        if (found.publicationYear != null) year = found.publicationYear.toString()
-                        if (found.coverUrl != null) coverUrl = found.coverUrl
-                    },
-                )
+                }
                 CoverPickerSection(
                     title = title,
                     coverUrl = coverUrl,
