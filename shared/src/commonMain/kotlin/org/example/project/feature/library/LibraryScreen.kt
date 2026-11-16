@@ -1584,7 +1584,7 @@ private fun IsbnAssist(
 }
 
 @Composable
-private fun CoverPickerSection(
+internal fun CoverPickerSection(
     title: String,
     coverUrl: String?,
     onCoverChanged: (String?) -> Unit,
