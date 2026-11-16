@@ -1295,6 +1295,8 @@ internal fun BookEditorDialog(
                     title = title,
                     coverUrl = coverUrl,
                     onCoverChanged = { coverUrl = it },
+                    author = author,
+                    isbn = isbn,
                 )
             }
         },
@@ -1382,9 +1384,10 @@ private fun EditionEditorDialog(
                     },
                 )
                 CoverPickerSection(
-                    title = "Okładka wydania",
+                    title = "",
                     coverUrl = coverUrl,
                     onCoverChanged = { coverUrl = it },
+                    isbn = isbn,
                 )
             }
         },
