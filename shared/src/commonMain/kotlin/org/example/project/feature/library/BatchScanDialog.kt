@@ -26,6 +26,7 @@ data class BatchBookCandidate(
     val included: Boolean = true,
     val manualTitle: String = "",
     val manualAuthor: String = "",
+    val recoveredFromTitle: Boolean = false,
 ) {
     val edition: IsbnLookupResult? get() = editions.getOrNull(selectedEdition)
 }
@@ -42,7 +43,8 @@ fun batchCandidatesToForms(candidates: List<BatchBookCandidate>): List<BookFormD
                 description = edition.description, publisher = edition.publisher,
                 publicationYear = edition.publicationYear,
                 // A work matched by title does not prove the ISBN of this physical copy.
-                isbn = candidate.scannedIsbn,
+                isbn = if (candidate.recoveredFromTitle) candidate.scannedIsbn
+                    else edition.isbn.ifBlank { candidate.scannedIsbn },
                 coverUrl = edition.coverUrl,
                 seriesName = edition.seriesName.orEmpty(),
                 seriesOrder = edition.seriesOrder,
@@ -205,7 +207,7 @@ internal fun BatchScanDialog(
                                                 if (suggestions.isNotEmpty()) {
                                                     candidates = candidates.map {
                                                         if (it.scannedIsbn == c.scannedIsbn)
-                                                            it.copy(editions = suggestions, selectedEdition = -1)
+                                                            it.copy(editions = suggestions, selectedEdition = -1, recoveredFromTitle = true)
                                                         else it
                                                     }
                                                     editIsbn = c.scannedIsbn
