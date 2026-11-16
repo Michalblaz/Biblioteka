@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import org.example.project.core.model.BookBinding
 import org.example.project.core.model.BookEdition
 import org.example.project.core.model.BookFormData
+import org.example.project.core.model.LibraryBook
+import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.isValidIsbn
 import org.example.project.core.model.parseBookLabels
 
@@ -46,6 +50,10 @@ internal fun MobileBookAddScreen(
     onBack: () -> Unit,
     onSave: (BookFormData) -> Unit,
     onBulkScan: () -> Unit,
+    existingBooks: List<LibraryBook>,
+    onOpenExisting: (String) -> Unit,
+    onAddCopy: (String, String) -> Unit,
+    onAddEdition: (String, EditionFormData) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var title by rememberSaveable { mutableStateOf("") }
@@ -64,6 +72,12 @@ internal fun MobileBookAddScreen(
     var advanced by rememberSaveable { mutableStateOf(false) }
     var showDiscovery by rememberSaveable { mutableStateOf(mode != MobileAddMode.MANUAL) }
     var discardDialog by remember { mutableStateOf(false) }
+    var draftPrompt by remember { mutableStateOf<MobileBookDraft?>(null) }
+    var draftReady by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+    var duplicateMatches by remember { mutableStateOf<List<BookDuplicateMatch>>(emptyList()) }
+    var duplicateId by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     val validIsbn = isValidIsbn(isbn)
     val validYear = year.isBlank() || year.toIntOrNull()?.let { it in 1450..2100 } == true
@@ -71,24 +85,177 @@ internal fun MobileBookAddScreen(
         (series.isNotBlank() && seriesNumber.toIntOrNull()?.let { it in 0..10000 } == true)
     val canSave = title.isNotBlank() && validIsbn && validYear && validSeries
 
+    fun form(): BookFormData = BookFormData(
+        title = title.trim(),
+        author = author.trim(),
+        isbn = isbn.trim(),
+        publisher = publisher.trim(),
+        publicationYear = year.toIntOrNull(),
+        seriesName = series.trim(),
+        seriesOrder = seriesNumber.toIntOrNull(),
+        genres = parseBookLabels(genres),
+        tags = parseBookLabels(tags),
+        description = description.trim(),
+        binding = binding,
+        coverUrl = coverUrl,
+        wishlistOnly = wishlist,
+    )
+
+    fun draft(): MobileBookDraft = MobileBookDraft(
+        title = title, author = author, isbn = isbn, publisher = publisher,
+        year = year, series = series, seriesNumber = seriesNumber,
+        genres = genres, tags = tags, description = description, coverUrl = coverUrl,
+        wishlist = wishlist, binding = binding.name,
+    )
+
+    fun finish(action: () -> Unit) {
+        if (submitting) return
+        submitting = true
+        scope.launch {
+            storeMobileBookDraft(null)
+            action()
+        }
+    }
+
     fun save() {
-        if (!canSave) return
-        onSave(
-            BookFormData(
-                title = title.trim(),
-                author = author.trim(),
-                isbn = isbn.trim(),
-                publisher = publisher.trim(),
-                publicationYear = year.toIntOrNull(),
-                seriesName = series.trim(),
-                seriesOrder = seriesNumber.toIntOrNull(),
-                genres = parseBookLabels(genres),
-                tags = parseBookLabels(tags),
-                description = description.trim(),
-                binding = binding,
-                coverUrl = coverUrl,
-                wishlistOnly = wishlist,
-            )
+        if (!canSave || submitting) return
+        val proposed = form()
+        val conflicts = findBookDuplicates(existingBooks, proposed)
+        if (conflicts.isNotEmpty()) {
+            duplicateMatches = conflicts
+            duplicateId = conflicts.first().book.id
+        } else finish { onSave(proposed) }
+    }
+
+    LaunchedEffect(Unit) {
+        val stored = loadMobileBookDraft()
+        if (stored != null && (stored.title.isNotBlank() || stored.isbn.isNotBlank() ||
+                    stored.author.isNotBlank() || stored.coverUrl != null ||
+                    stored.description.isNotBlank())) {
+            draftPrompt = stored
+        } else {
+            draftReady = true
+        }
+    }
+
+    LaunchedEffect(title, author, isbn, publisher, year, series, seriesNumber,
+        genres, tags, description, coverUrl, wishlist, binding, draftReady) {
+        if (draftReady && !submitting) {
+            delay(600)
+            val snapshot = draft()
+            if (snapshot.title.isNotBlank() || snapshot.author.isNotBlank() ||
+                snapshot.isbn.isNotBlank() || snapshot.coverUrl != null ||
+                snapshot.description.isNotBlank() || snapshot.publisher.isNotBlank() ||
+                snapshot.series.isNotBlank() || snapshot.genres.isNotBlank() ||
+                snapshot.tags.isNotBlank()) {
+                storeMobileBookDraft(snapshot)
+            }
+        }
+    }
+
+    if (draftPrompt != null) {
+        val stored = draftPrompt!!
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Wrócić do szkicu?") },
+            text = {
+                Text("Zachowaliśmy niedokończoną książkę: " +
+                    stored.title.ifBlank { stored.isbn.ifBlank { "bez tytułu" } })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    title = stored.title
+                    author = stored.author
+                    isbn = stored.isbn
+                    publisher = stored.publisher
+                    year = stored.year
+                    series = stored.series
+                    seriesNumber = stored.seriesNumber
+                    genres = stored.genres
+                    tags = stored.tags
+                    description = stored.description
+                    coverUrl = stored.coverUrl
+                    wishlist = stored.wishlist
+                    binding = BookBinding.entries.firstOrNull { it.name == stored.binding }
+                        ?: BookBinding.UNKNOWN
+                    draftPrompt = null
+                    draftReady = true
+                }) { Text("Przywróć") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    draftPrompt = null
+                    scope.launch { storeMobileBookDraft(null); draftReady = true }
+                }) { Text("Nowa książka") }
+            },
+        )
+    }
+
+    if (duplicateMatches.isNotEmpty()) {
+        val chosen = duplicateMatches.firstOrNull { it.book.id == duplicateId }
+            ?: duplicateMatches.first()
+        AlertDialog(
+            onDismissRequest = { duplicateMatches = emptyList() },
+            title = { Text("Ta książka może już być w bibliotece") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("Sprawdź, czy to ten sam tytuł lub wydanie.",
+                        style = MaterialTheme.typography.bodySmall)
+                    duplicateMatches.forEach { match ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = match.book.id == chosen.book.id,
+                                onClick = { duplicateId = match.book.id },
+                            )
+                            Column {
+                                Text(match.book.title, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    if (match.exactIsbn) "Ten sam ISBN" else "Podobny tytuł",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
+                    }
+                    if (!wishlist && chosen.exactIsbn && chosen.editionId != null) {
+                        Button(onClick = {
+                            val id = chosen.book.id
+                            val edition = chosen.editionId
+                            finish { onAddCopy(id, edition) }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Dodaj egzemplarz")
+                        }
+                    }
+                    if (!wishlist && !chosen.exactIsbn && form().isbn.isNotBlank()) {
+                        OutlinedButton(onClick = {
+                            val data = form()
+                            val id = chosen.book.id
+                            finish {
+                                onAddEdition(id, EditionFormData(
+                                    isbn = data.isbn, publisher = data.publisher,
+                                    publicationYear = data.publicationYear, binding = data.binding,
+                                    coverUrl = data.coverUrl,
+                                ))
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Dodaj wydanie")
+                        }
+                    }
+                    TextButton(onClick = {
+                        val id = chosen.book.id
+                        duplicateMatches = emptyList()
+                        onOpenExisting(id)
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Otwórz istniejącą") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    duplicateMatches = emptyList()
+                    finish { onSave(form()) }
+                }) { Text("Zapisz osobno") }
+            },
+            dismissButton = {
+                TextButton(onClick = { duplicateMatches = emptyList() }) { Text("Wróć") }
+            },
         )
     }
 
@@ -103,15 +270,24 @@ internal fun MobileBookAddScreen(
     if (discardDialog) {
         AlertDialog(
             onDismissRequest = { discardDialog = false },
-            title = { Text("Odrzucić zmiany?") },
-            text = { Text("Niezapisane dane tej książki zostaną utracone.") },
+            title = { Text("Zachować szkic?") },
+            text = { Text("Możesz wrócić do niedokończonej książki później.") },
             confirmButton = {
-                TextButton(onClick = { discardDialog = false; onBack() }) {
-                    Text("Odrzuć")
-                }
+                TextButton(onClick = {
+                    discardDialog = false
+                    scope.launch { storeMobileBookDraft(draft()); onBack() }
+                }) { Text("Zachowaj") }
             },
             dismissButton = {
-                TextButton(onClick = { discardDialog = false }) { Text("Kontynuuj") }
+                Row {
+                    TextButton(onClick = { discardDialog = false }) {
+                        Text("Kontynuuj")
+                    }
+                    TextButton(onClick = {
+                        discardDialog = false
+                        scope.launch { storeMobileBookDraft(null); onBack() }
+                    }) { Text("Odrzuć") }
+                }
             },
         )
     }
@@ -145,7 +321,7 @@ internal fun MobileBookAddScreen(
                 ) {
                     Button(
                         onClick = ::save,
-                        enabled = canSave,
+                        enabled = canSave && !submitting && draftPrompt == null,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         shape = RoundedCornerShape(18.dp),
                     ) {
