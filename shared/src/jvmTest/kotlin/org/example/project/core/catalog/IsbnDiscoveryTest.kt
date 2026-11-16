@@ -45,6 +45,30 @@ class IsbnDiscoveryTest {
         assertEquals("Opis książki",items[0].description)
     }
     @Test
+    fun exactIsbnAlwaysBeatsIncompleteRelatedEdition() {
+        val scanned = "9788324076543"
+        val exact = IsbnLookupResult("Książka", "", "", null, scanned, null,
+            source = "Biblioteka Narodowa", exactIsbn = true)
+        val related = IsbnLookupResult("Książka", "Autor", "Wydawnictwo", 2022,
+            "9788300012345", "https://covers.openlibrary.org/b/id/23-L.jpg",
+            source = "Open Library", description = "Pełny opis", exactIsbn = false)
+        assertEquals(exact, rankIsbnEditions(listOf(related, exact), scanned).first())
+    }
+
+    @Test
+    fun mostCompleteRecordForOneExactIsbnComesFirst() {
+        val scanned = "9788324076543"
+        val sparse = IsbnLookupResult("Książka", "", "Wydawca", null, scanned, null,
+            source = "Źródło A", exactIsbn = true)
+        val rich = IsbnLookupResult("Książka", "Autor", "Wydawca", 2023, scanned,
+            "https://covers.openlibrary.org/b/id/23-L.jpg", source = "Źródło B",
+            description = "Opis książki", exactIsbn = true, language = "pl")
+        val ranked = rankIsbnEditions(listOf(sparse, rich), scanned)
+        assertEquals(rich, ranked.first())
+        assertTrue(editionMetadataScore(rich) > editionMetadataScore(sparse))
+    }
+
+    @Test
     fun relatedEditionsPreferExactAndPolishButRequireSelection() {
         val fixture="""{"entries":[
           {"title":"English","isbn_13":["9781234567890"],"languages":[{"key":"/languages/eng"}]},
