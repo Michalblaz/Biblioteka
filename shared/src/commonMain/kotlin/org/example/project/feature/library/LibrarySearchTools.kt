@@ -2,6 +2,7 @@ package org.example.project.feature.library
 
 import org.example.project.core.model.BookFormData
 import org.example.project.core.model.LibraryBook
+import org.example.project.core.catalog.isEquivalentIsbn
 
 /** Local-only search. Avoid fuzzy matching ISBNs and very short queries. */
 internal fun normalizedLibraryText(value: String): String =
@@ -67,17 +68,20 @@ internal fun findBookDuplicates(
 ): List<BookDuplicateMatch> {
     val canonicalIsbn = form.isbn.uppercase().filter { it.isDigit() || it == 'X' }
     val name = normalizedLibraryText(form.title)
-    val author = normalizedLibraryText(form.author)
+    val authors = form.authors().map(::normalizedLibraryText).filter(String::isNotBlank)
     return books.mapNotNull { book ->
         val edition = if (canonicalIsbn.isBlank()) null else book.editions.firstOrNull {
-            it.isbn13?.uppercase()?.filter { char -> char.isDigit() || char == 'X' } == canonicalIsbn
+            it.isbn13?.let { known ->
+                isEquivalentIsbn(known.uppercase(), canonicalIsbn)
+            } == true
         }
         val sameTitle = name.isNotBlank() && normalizedLibraryText(book.title) == name
-        val sameAuthor = author.isBlank() || book.authors.isEmpty() ||
-            book.authors.any {
-                normalizedLibraryText(it) == author ||
-                    normalizedLibraryText(it).contains(author) ||
-                    author.contains(normalizedLibraryText(it)) && it.isNotBlank()
+        val sameAuthor = authors.isEmpty() || book.authors.isEmpty() ||
+            book.authors.any { listed ->
+                val candidate = normalizedLibraryText(listed)
+                candidate.isNotBlank() && authors.any { wanted ->
+                    candidate == wanted || candidate.contains(wanted) || wanted.contains(candidate)
+                }
             }
         when {
             edition != null -> BookDuplicateMatch(book, edition.id, true)
