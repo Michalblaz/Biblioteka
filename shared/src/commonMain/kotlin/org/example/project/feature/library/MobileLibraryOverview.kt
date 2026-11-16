@@ -107,6 +107,7 @@ internal fun MobileLibraryOverview(
     onUpdateAppearance: (LibraryAppearance) -> Unit,
     autoSyncStatus: String,
     pendingLocalChanges: Boolean,
+    onLocalEdit: () -> Unit,
     hostSupported: Boolean,
     hostStatus: String,
     hostActive: Boolean,
@@ -166,6 +167,7 @@ internal fun MobileLibraryOverview(
         scope.launch {
             try {
                 repository.setTracking(book.id, desired)
+                onLocalEdit()
                 val response = snackbarHostState.showSnackbar(
                     message = "Zmieniono status",
                     actionLabel = "Cofnij",
@@ -176,6 +178,7 @@ internal fun MobileLibraryOverview(
                     revision == trackingRevision &&
                     repository.books.value.firstOrNull { it.id == book.id }?.tracking == desired) {
                     repository.setTracking(book.id, original)
+                    onLocalEdit()
                 }
             } catch (e: Exception) {
                 snackbarHostState.showSnackbar(e.message ?: "Nie zapisano statusu")
@@ -191,6 +194,7 @@ internal fun MobileLibraryOverview(
         scope.launch {
             try {
                 repository.setTracking(book.id, desired)
+                onLocalEdit()
                 val response = snackbarHostState.showSnackbar(
                     message = if (desired.isWishlisted) "Dodano do życzeń" else "Usunięto z życzeń",
                     actionLabel = "Cofnij",
@@ -201,6 +205,7 @@ internal fun MobileLibraryOverview(
                     revision == trackingRevision &&
                     repository.books.value.firstOrNull { it.id == book.id }?.tracking == desired) {
                     repository.setTracking(book.id, original)
+                    onLocalEdit()
                 }
             } catch (e: Exception) {
                 snackbarHostState.showSnackbar(e.message ?: "Nie zapisano zmiany")
