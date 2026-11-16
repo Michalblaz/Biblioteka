@@ -176,6 +176,48 @@ fun rankIsbnEditions(
             .thenByDescending { it.coverUrl != null }
     )
 
+/** Add missing description, authors and cover from other catalogs of the same exact ISBN. */
+fun enrichExactIsbnMatches(
+    results: List<IsbnLookupResult>, requestedIsbn: String,
+): List<IsbnLookupResult> {
+    val exact = results.filter {
+        it.exactIsbn && it.isbn.isNotBlank() && isEquivalentIsbn(it.isbn, requestedIsbn)
+    }
+    if (exact.size < 2) return results
+    val mostUseful = exact.sortedWith(
+        compareByDescending<IsbnLookupResult> { it.language == "pl" }
+            .thenByDescending { it.description.isNotBlank() }
+            .thenByDescending { it.coverUrl != null }
+    )
+    fun firstText(select: (IsbnLookupResult) -> String): String =
+        mostUseful.map(select).firstOrNull(String::isNotBlank).orEmpty()
+    val covers = exact.flatMap { it.coverChoices + listOfNotNull(it.coverUrl) }.distinct()
+    return results.map { item ->
+        if (!item.exactIsbn || !isEquivalentIsbn(item.isbn, requestedIsbn)) item
+        else item.copy(
+            authors = item.authors.ifBlank { firstText { it.authors } },
+            publisher = item.publisher.ifBlank { firstText { it.publisher } },
+            description = item.description.ifBlank { firstText { it.description } },
+            publicationYear = item.publicationYear ?: mostUseful.firstNotNullOfOrNull { it.publicationYear },
+            coverUrl = item.coverUrl ?: covers.firstOrNull(),
+            coverChoices = covers.take(12),
+            language = item.language ?: mostUseful.firstNotNullOfOrNull { it.language },
+            seriesName = item.seriesName ?: mostUseful.firstNotNullOfOrNull { it.seriesName },
+            seriesOrder = item.seriesOrder ?: mostUseful.firstNotNullOfOrNull { it.seriesOrder },
+        )
+    }
+}
+
+/** Convert 978-prefixed ISBN-13 to ISBN-10 for catalogs indexed by the older number. */
+fun isbn13To10(isbn: String): String? {
+    val value = isbn.filter(Char::isDigit)
+    if (value.length != 13 || !value.startsWith("978")) return null
+    val base = value.substring(3, 12)
+    val sum = base.mapIndexed { index, ch -> (ch - '0') * (10 - index) }.sum()
+    val remainder = (11 - sum % 11) % 11
+    return base + if (remainder == 10) "X" else remainder.toString()
+}
+
 /** Prefer ISBN-specific editions; never silently choose a different-language work. */
 suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
     val isbn = input.uppercase().filterNot { it == '-' || it.isWhitespace() }
@@ -203,6 +245,9 @@ suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
         val openLibrary = async {
             runCatching {
                 fetchCatalogJson("https://openlibrary.org/isbn/$isbn.json")?.decodeToString()
+                    ?: isbn13To10(isbn)?.let { isbn10 ->
+                        fetchCatalogJson("https://openlibrary.org/isbn/$isbn10.json")?.decodeToString()
+                    }
             }.getOrNull()
         }
         val google = async {
@@ -224,7 +269,16 @@ suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
     val search = runCatching { fetchCatalogJson(
         "https://openlibrary.org/search.json?isbn=$isbn&fields=title,author_name,publisher,first_publish_year,cover_i,key&limit=5"
     ) }.getOrNull()?.let { runCatching { parseOpenLibraryResponse(it.decodeToString(), isbn) }.getOrNull() }
-    if (candidates.isEmpty() && search != null) candidates += search
+    if (candidates.isEmpty() && search != null) {
+        candidates += search
+        // OCR/title search may find a related work that exact-ISBN indexes miss.
+        // Such candidates are explicitly non-exact and need user confirmation.
+        candidates += runCatching {
+            lookupBooksByTitle(search.title, search.authors).map {
+                it.copy(exactIsbn = false)
+            }
+        }.getOrDefault(emptyList())
+    }
 
     // Discover related Polish editions but never silently select them.
     val workKey = exactJson?.let { raw ->
@@ -239,7 +293,7 @@ suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
                 .getOrDefault(emptyList()) }
             ?.let(candidates::addAll)
     }
-    val ranked = rankIsbnEditions(candidates, isbn).take(18)
+    val ranked = rankIsbnEditions(enrichExactIsbnMatches(candidates, isbn), isbn).take(18)
     val covers = ranked.flatMap { it.coverChoices + listOfNotNull(it.coverUrl) }
         .distinct().take(25)
     return IsbnLookupOptions(ranked, covers)
