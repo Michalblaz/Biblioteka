@@ -176,5 +176,17 @@ suspend fun lookupBooksByTitle(title: String, author: String = ""): List<IsbnLoo
                 )?.decodeToString()?.let(::parseNationalLibraryTitleRecords).orEmpty()
             }.getOrDefault(emptyList())
         }
-        rankBookMatches(google.await() + national.await() + open.await(), titleText, author)
+        val sharedCatalog = async {
+            runCatching {
+                fetchCatalogJson(
+                    "https://data.bn.org.pl/api/networks/bibs.json?title=$bnQuery&limit=20"
+                )?.decodeToString()?.let {
+                    parseNationalLibraryTitleRecords(it, "Połączone katalogi BN (tytuł)")
+                }.orEmpty()
+            }.getOrDefault(emptyList())
+        }
+        rankBookMatches(
+            google.await() + national.await() + sharedCatalog.await() + open.await(),
+            titleText, author,
+        )
     }
