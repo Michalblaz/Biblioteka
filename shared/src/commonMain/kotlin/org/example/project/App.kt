@@ -168,6 +168,12 @@ fun App(
         }
     }
 
+    fun markPendingSync() {
+        dataRevision++
+        localChangesPending = true
+        scope.launch { storePendingSyncFlag(true) }
+    }
+
     fun save(trackForSync: Boolean = true, operation: suspend () -> Unit) {
         if (trackForSync) dataRevision++
         scope.launch {
@@ -202,6 +208,7 @@ fun App(
             appearance = appearance,
             autoSyncStatus = autoSyncStatus,
             pendingLocalChanges = localChangesPending,
+            onLocalEdit = { markPendingSync() },
             hostSupported = lanHost != null,
             hostStatus = hostStatus,
             hostActive = autoHostActive,
