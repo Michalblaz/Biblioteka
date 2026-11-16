@@ -1,6 +1,18 @@
 package org.example.project.feature.library
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -25,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import org.example.project.core.database.LibraryRepository
 import org.example.project.core.model.BookCollection
 import org.example.project.core.model.BookFormData
+import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.CopyOwnership
 import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.ReadingStatus
@@ -113,6 +126,8 @@ internal fun MobileLibraryOverview(
     onOpenSync: () -> Unit,
     onOpenBook: (String) -> Unit,
     onAddBook: (BookFormData) -> Unit,
+    onAddCopy: (String, String) -> Unit,
+    onAddEdition: (String, EditionFormData) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var pageName by rememberSaveable { mutableStateOf(PhonePage.HOME.name) }
@@ -128,6 +143,12 @@ internal fun MobileLibraryOverview(
     var selectedGenre by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
     var sortName by rememberSaveable { mutableStateOf(PhoneSort.TITLE.name) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var quickBookId by remember { mutableStateOf<String?>(null) }
+    var recentQueries by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var trackingRevision by remember { mutableIntStateOf(0) }
     var addMenu by remember { mutableStateOf(false) }
     var addingBook by remember { mutableStateOf(false) }
     var addMode by remember { mutableStateOf(MobileAddMode.MANUAL) }
@@ -137,6 +158,64 @@ internal fun MobileLibraryOverview(
     var showShelfManager by remember { mutableStateOf(false) }
     val homeGridState = rememberLazyGridState()
     val catalogGridState = rememberLazyGridState()
+
+    fun recordQuery(value: String) {
+        if (value.trim().length >= 2) {
+            recentQueries = (listOf(value.trim()) +
+                recentQueries.filterNot { it.equals(value.trim(), ignoreCase = true) }).take(5)
+        }
+    }
+
+    fun quickSetStatus(book: LibraryBook, status: ReadingStatus) {
+        val original = book.tracking
+        val desired = original.copy(readingStatus = status)
+        if (original == desired) return
+        trackingRevision++
+        val revision = trackingRevision
+        scope.launch {
+            try {
+                repository.setTracking(book.id, desired)
+                val response = snackbarHostState.showSnackbar(
+                    message = "Zmieniono status",
+                    actionLabel = "Cofnij",
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Short,
+                )
+                if (response == SnackbarResult.ActionPerformed &&
+                    revision == trackingRevision &&
+                    repository.books.value.firstOrNull { it.id == book.id }?.tracking == desired) {
+                    repository.setTracking(book.id, original)
+                }
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar(e.message ?: "Nie zapisano statusu")
+            }
+        }
+    }
+
+    fun quickToggleWishlist(book: LibraryBook) {
+        val original = book.tracking
+        val desired = original.copy(isWishlisted = !original.isWishlisted)
+        trackingRevision++
+        val revision = trackingRevision
+        scope.launch {
+            try {
+                repository.setTracking(book.id, desired)
+                val response = snackbarHostState.showSnackbar(
+                    message = if (desired.isWishlisted) "Dodano do życzeń" else "Usunięto z życzeń",
+                    actionLabel = "Cofnij",
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Short,
+                )
+                if (response == SnackbarResult.ActionPerformed &&
+                    revision == trackingRevision &&
+                    repository.books.value.firstOrNull { it.id == book.id }?.tracking == desired) {
+                    repository.setTracking(book.id, original)
+                }
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar(e.message ?: "Nie zapisano zmiany")
+            }
+        }
+    }
 
     fun openCategory(chosen: PhoneCategory) {
         categoryName = chosen.name
@@ -222,10 +301,26 @@ internal fun MobileLibraryOverview(
         MobileBookAddScreen(
             mode = addMode,
             defaultWishlist = page == PhonePage.CATALOG && category == PhoneCategory.WISHLIST,
+            existingBooks = books,
             onBack = { addingBook = false },
             onSave = { book ->
                 onAddBook(book)
                 addingBook = false
+                scope.launch { snackbarHostState.showSnackbar("Dodano książkę") }
+            },
+            onOpenExisting = { bookId ->
+                addingBook = false
+                onOpenBook(bookId)
+            },
+            onAddCopy = { bookId, editionId ->
+                onAddCopy(bookId, editionId)
+                addingBook = false
+                scope.launch { snackbarHostState.showSnackbar("Dodano egzemplarz") }
+            },
+            onAddEdition = { bookId, edition ->
+                onAddEdition(bookId, edition)
+                addingBook = false
+                scope.launch { snackbarHostState.showSnackbar("Dodano wydanie") }
             },
             onBulkScan = {
                 addingBook = false
@@ -234,6 +329,20 @@ internal fun MobileLibraryOverview(
             modifier = modifier.fillMaxSize(),
         )
         return
+    }
+    val quickBook = books.firstOrNull { it.id == quickBookId }
+    if (quickBook != null) {
+        MobileBookQuickActions(
+            book = quickBook,
+            onDismiss = { quickBookId = null },
+            onOpenBook = { onOpenBook(quickBook.id) },
+            onSetStatus = { status -> quickSetStatus(quickBook, status) },
+            onToggleWishlist = { quickToggleWishlist(quickBook) },
+            onAddCopy = { editionId ->
+                onAddCopy(quickBook.id, editionId)
+                scope.launch { snackbarHostState.showSnackbar("Dodano egzemplarz") }
+            },
+        )
     }
     if (batchOpen) {
         BatchScanDialog(
@@ -268,6 +377,7 @@ internal fun MobileLibraryOverview(
         Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
