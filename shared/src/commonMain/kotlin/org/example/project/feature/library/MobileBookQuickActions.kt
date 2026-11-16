@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.ReadingStatus
+import org.example.project.core.model.CopyOwnership
 
 /** Light, predictable Material 3 bottom sheet after holding a book card. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -22,6 +23,8 @@ internal fun MobileBookQuickActions(
     onSetStatus: (ReadingStatus) -> Unit,
     onToggleWishlist: () -> Unit,
     onAddCopy: (String) -> Unit,
+    onLend: (String) -> Unit,
+    onReturn: (String) -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -54,6 +57,37 @@ internal fun MobileBookQuickActions(
                 QuickActionRow(label = "Dodaj egzemplarz", icon = Icons.Outlined.AddCircleOutline) {
                     onAddCopy(editionId)
                     onDismiss()
+                }
+            }
+            val activeLoans = book.activeLoans
+            val availableCopies = book.copies.filter { copy ->
+                copy.ownership == CopyOwnership.OWNED && !copy.lentOut &&
+                    activeLoans.none { it.copyId == copy.id }
+            }
+            if (activeLoans.isNotEmpty() || availableCopies.isNotEmpty()) {
+                HorizontalDivider()
+                activeLoans.forEach { loan ->
+                    QuickActionRow(
+                        label = if (activeLoans.size == 1) "Zwróć książkę"
+                            else "Zwróć od: " + loan.borrower.take(32),
+                        icon = Icons.Outlined.AssignmentReturn,
+                    ) {
+                        onDismiss()
+                        onReturn(loan.id)
+                    }
+                }
+                availableCopies.forEachIndexed { index, copy ->
+                    val publisher = book.editions.firstOrNull { it.id == copy.editionId }
+                        ?.publisher?.takeIf { it.isNotBlank() }
+                    QuickActionRow(
+                        label = if (availableCopies.size == 1) "Pożycz książkę"
+                            else "Pożycz egz. " + (index + 1) +
+                                (publisher?.let { " · " + it.take(24) } ?: ""),
+                        icon = Icons.Outlined.Send,
+                    ) {
+                        onDismiss()
+                        onLend(copy.id)
+                    }
                 }
             }
             HorizontalDivider()
