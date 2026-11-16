@@ -200,7 +200,6 @@ fun LibraryScreen(
                     appearance = appearance,
                     onUpdateAppearance = onUpdateAppearance,
                     autoSyncStatus = autoSyncStatus,
-                    pendingLocalChanges = pendingLocalChanges,
                     hostSupported = hostSupported,
                     hostStatus = hostStatus,
                     hostActive = hostActive,
