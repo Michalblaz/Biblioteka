@@ -106,6 +106,7 @@ internal fun MobileLibraryOverview(
     appearance: LibraryAppearance,
     onUpdateAppearance: (LibraryAppearance) -> Unit,
     autoSyncStatus: String,
+    pendingLocalChanges: Boolean,
     hostSupported: Boolean,
     hostStatus: String,
     hostActive: Boolean,
@@ -492,6 +493,7 @@ internal fun MobileLibraryOverview(
                                 }
                                 MobileSyncStatusCard(
                                     status = autoSyncStatus,
+                                    pendingLocalChanges = pendingLocalChanges,
                                     autoEnabled = appearance.autoLanSync,
                                     onSyncNow = onSyncNow,
                                     onOpenSync = onOpenSync,
@@ -1002,12 +1004,14 @@ private fun MobileBookTile(
 @Composable
 private fun MobileSyncStatusCard(
     status: String,
+    pendingLocalChanges: Boolean,
     autoEnabled: Boolean,
     onSyncNow: () -> Unit,
     onOpenSync: () -> Unit,
 ) {
     val state = when {
         status.contains("konflikt", ignoreCase = true) -> "Wymaga sprawdzenia"
+        pendingLocalChanges -> "Zmiany lokalne — oczekują na synchronizację"
         status.startsWith("Połączono:") -> "Zsynchronizowano"
         status.startsWith("Sprawdzam") -> "Trwa synchronizacja"
         status.startsWith("Nie udało") -> "Brak połączenia"
