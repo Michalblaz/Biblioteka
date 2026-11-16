@@ -105,6 +105,7 @@ internal fun BookDiscoveryAssist(
         scope.launch {
             loading = true
             notice = ""
+            var autoSearchTitle = ""
             try {
                 val text = withContext(Dispatchers.Default) {
                     proposeCoverReading(recognizeCoverText(bytes))
@@ -114,8 +115,11 @@ internal fun BookDiscoveryAssist(
                 if (text.title.isBlank()) {
                     notice = "Nie rozpoznano czytelnego tytułu. Możesz wpisać go ręcznie i nadal użyć tego zdjęcia jako okładki."
                 } else {
-                    if (title.isBlank()) onTitle(text.title)
-                    notice = "Odczytano tekst z okładki. Wybierz właściwy tytuł lub wyszukaj propozycje w katalogach."
+                    if (title.isBlank()) {
+                        onTitle(text.title)
+                        autoSearchTitle = text.title
+                    }
+                    notice = "Odczytano tekst z okładki. Możesz wybrać poprawny tytuł z rozpoznanych napisów."
                 }
             } catch (e: Exception) {
                 notice = "Nie udało się odczytać tekstu ze zdjęcia: " +
@@ -123,6 +127,7 @@ internal fun BookDiscoveryAssist(
             } finally {
                 loading = false
             }
+            if (autoSearchTitle.isNotBlank()) searchByTitle(autoSearchTitle, author)
         }
     }
 
