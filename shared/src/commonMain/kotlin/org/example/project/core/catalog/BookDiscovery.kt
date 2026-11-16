@@ -84,8 +84,8 @@ fun parseOpenLibraryTitleResults(json: String): List<IsbnLookupResult> {
         IsbnLookupResult(
             title = title,
             authors = work.words("author_name").joinToString("; "),
-            publisher = work.words("publisher").firstOrNull().orEmpty(),
-            publicationYear = yearOf(work.string("first_publish_year")),
+            publisher = "", // The work spans editions and publishers.
+            publicationYear = null, // First publication is NOT the edition year.
             isbn = "", // No validated ISBN at the work level.
             coverUrl = cover,
             source = "Open Library (utwór)",
