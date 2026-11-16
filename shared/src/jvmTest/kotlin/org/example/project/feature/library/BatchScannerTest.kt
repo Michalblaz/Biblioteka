@@ -13,6 +13,31 @@ class BatchScannerTest {
         publicationYear = 2023, isbn = isbn, coverUrl = null
     )
     @Test
+    fun unmatchedIsbnCanBeSavedUsingOnlyItsTitle() {
+        val input = listOf(BatchBookCandidate(
+            scannedIsbn = "9780306406157",
+            editions = emptyList(),
+            manualTitle = "Mój nieznany tytuł",
+        ))
+        val result = batchCandidatesToForms(input)
+        assertEquals("Mój nieznany tytuł", result.single().title)
+        assertEquals("9780306406157", result.single().isbn)
+        assertEquals("", result.single().author)
+    }
+
+    @Test
+    fun titleRecoveredBookRetainsPhysicalScannedIsbn() {
+        val input = listOf(BatchBookCandidate(
+            scannedIsbn = "9780306406157",
+            editions = listOf(candidate("9788324076543", "Podobne wydanie")),
+            recoveredFromTitle = true,
+        ))
+        val result = batchCandidatesToForms(input)
+        assertEquals("9780306406157", result.single().isbn)
+        assertEquals("Podobne wydanie", result.single().title)
+    }
+
+    @Test
     fun reviewChoiceDeterminesWhichEditionIsSaved() {
         val items = listOf(
             BatchBookCandidate("9780306406157", listOf(
