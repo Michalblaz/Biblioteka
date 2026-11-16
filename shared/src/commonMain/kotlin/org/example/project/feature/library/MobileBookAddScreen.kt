@@ -318,8 +318,6 @@ internal fun MobileBookAddScreen(
                             )
                         }
                     }
-    
-                    }
                 }
             }
 
