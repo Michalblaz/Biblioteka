@@ -109,11 +109,7 @@ internal fun BookDiscoveryAssist(
             notice = ""
             var autoSearchTitle = ""
             try {
-                val text = withContext(Dispatchers.Default) {
-                    proposeCoverReading(recognizeCoverText(bytes))
-                }
-                // The user took/picked a cover photo: use it immediately.
-                // Do not require another confirmation tap just because OCR is uncertain.
+                // Saving the photograph is independent of OCR success.
                 val storedPhoto = runCatching {
                     withContext(Dispatchers.IO) { saveLibraryImage(bytes) }
                 }.getOrNull()
@@ -121,14 +117,19 @@ internal fun BookDiscoveryAssist(
                     pendingCover = null
                     onCover(storedPhoto)
                 } else pendingCover = bytes
+                val text = runCatching {
+                    withContext(Dispatchers.Default) {
+                        proposeCoverReading(recognizeCoverText(bytes))
+                    }
+                }.getOrNull()
                 recognized = text
-                if (text.title.isBlank()) {
+                if (text == null || text.title.isBlank()) {
                     notice = if (storedPhoto != null)
                         "Zdjęcie zapisano jako okładkę. Wpisz tytuł ręcznie."
                     else "Nie rozpoznano tytułu. Możesz wpisać go ręcznie i użyć zdjęcia jako okładki."
                 } else {
                     if (title.isBlank()) {
-                        onTitle(text.title)
+                        onTitle(text!!.title)
                         autoSearchTitle = text.title
                     }
                     notice = if (storedPhoto != null)
