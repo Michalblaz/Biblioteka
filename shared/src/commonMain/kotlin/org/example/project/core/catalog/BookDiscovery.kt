@@ -129,7 +129,9 @@ fun scoreBookMatch(found: IsbnLookupResult, wantedTitle: String, wantedAuthor: S
     }
     // Exact title and author stay the strongest criteria; amongst close matches,
     // prefer the option that can fill more fields without manual typing.
-    return titlePoints + authorPoints +
+    // A precise title outranks a looser title match even when that hit has
+    // more filled-in fields. Completeness only decides between credible matches.
+    return titlePoints * 2 + authorPoints +
         (if (found.language == "pl") 8 else 0) +
         editionMetadataScore(found)
 }
