@@ -47,6 +47,8 @@ class BookDiscoveryTest {
         assertEquals("", results.single().isbn)
         assertFalse(results.single().exactIsbn)
         assertEquals("Ewa Przykładowa", results.single().authors)
+        assertEquals(null, results.single().publicationYear) // Work != edition
+        assertEquals("", results.single().publisher)
     }
 
     @Test
