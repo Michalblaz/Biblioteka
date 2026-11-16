@@ -3,6 +3,8 @@ package org.example.project.feature.library
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import org.example.project.core.media.AndroidLibraryMediaContext
 
 private const val DRAFT_PREFS = "biblioteka_book_draft"
