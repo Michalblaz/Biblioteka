@@ -1,0 +1,393 @@
+package org.example.project.feature.library
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import org.example.project.core.model.BookBinding
+import org.example.project.core.model.BookFormData
+import org.example.project.core.model.isValidIsbn
+import org.example.project.core.model.parseBookLabels
+
+internal enum class MobileAddMode { MANUAL, ISBN, COVER }
+
+/**
+ * Phone-only, full-screen book editor. All three add routes share one simple
+ * confirmation form; advanced book/edition fields are disclosed on demand.
+ * The previous dialog remains unchanged for desktop and editing existing books.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MobileBookAddScreen(
+    mode: MobileAddMode,
+    defaultWishlist: Boolean,
+    onBack: () -> Unit,
+    onSave: (BookFormData) -> Unit,
+    onBulkScan: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var title by rememberSaveable { mutableStateOf("") }
+    var author by rememberSaveable { mutableStateOf("") }
+    var isbn by rememberSaveable { mutableStateOf("") }
+    var publisher by rememberSaveable { mutableStateOf("") }
+    var year by rememberSaveable { mutableStateOf("") }
+    var series by rememberSaveable { mutableStateOf("") }
+    var seriesNumber by rememberSaveable { mutableStateOf("") }
+    var genres by rememberSaveable { mutableStateOf("") }
+    var tags by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var coverUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var wishlist by rememberSaveable { mutableStateOf(defaultWishlist) }
+    var binding by remember { mutableStateOf(BookBinding.UNKNOWN) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+
+    val validIsbn = isValidIsbn(isbn)
+    val validYear = year.isBlank() || year.toIntOrNull()?.let { it in 1450..2100 } == true
+    val validSeries = seriesNumber.isBlank() ||
+        (series.isNotBlank() && seriesNumber.toIntOrNull()?.let { it in 0..10000 } == true)
+    val canSave = title.isNotBlank() && validIsbn && validYear && validSeries
+
+    fun save() {
+        if (!canSave) return
+        onSave(
+            BookFormData(
+                title = title.trim(),
+                author = author.trim(),
+                isbn = isbn.trim(),
+                publisher = publisher.trim(),
+                publicationYear = year.toIntOrNull(),
+                seriesName = series.trim(),
+                seriesOrder = seriesNumber.toIntOrNull(),
+                genres = parseBookLabels(genres),
+                tags = parseBookLabels(tags),
+                description = description.trim(),
+                binding = binding,
+                coverUrl = coverUrl,
+                wishlistOnly = wishlist,
+            )
+        )
+    }
+
+    LibraryBackHandler(enabled = true, onBack = onBack)
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("Dodaj książkę", style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = "Wróć bez zapisu")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 3.dp,
+                shadowElevation = 6.dp,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Button(
+                        onClick = ::save,
+                        enabled = canSave,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        shape = RoundedCornerShape(18.dp),
+                    ) {
+                        Icon(Icons.Outlined.MenuBook, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (wishlist) "Dodaj do życzeń" else "Zapisz książkę")
+                    }
+                    if (!validIsbn || !validYear || !validSeries) {
+                        Text(
+                            "Sprawdź ISBN, rok lub numer tomu.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        },
+    ) { insets ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(insets),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Text(
+                    when (mode) {
+                        MobileAddMode.MANUAL -> "Wystarczy tytuł. Resztę możesz dodać później."
+                        MobileAddMode.ISBN -> "Zeskanuj kod i wybierz wydanie."
+                        MobileAddMode.COVER -> "Rozpoznaj tytuł ze zdjęcia okładki."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // The camera/scanner launches as soon as this screen is ready.
+            // If the network fails the same form still permits a title-only save.
+            if (mode != MobileAddMode.MANUAL) {
+                item {
+                    DiscoveryCard {
+                        BookDiscoveryAssist(
+                            title = title,
+                            author = author,
+                            isbn = isbn,
+                            startWithPhoto = mode == MobileAddMode.COVER,
+                            startWithScanner = mode == MobileAddMode.ISBN,
+                            onTitle = { title = it },
+                            onAuthor = { author = it },
+                            onIsbn = { isbn = it },
+                            onCover = { coverUrl = it },
+                            onResult = { result ->
+                                title = result.title
+                                if (result.authors.isNotBlank() && author.isBlank()) {
+                                    author = result.authors
+                                }
+                                if (isbn.isBlank() && result.exactIsbn) isbn = result.isbn
+                                if (publisher.isBlank()) publisher = result.publisher
+                                if (year.isBlank()) year = result.publicationYear?.toString().orEmpty()
+                                if (series.isBlank()) series = result.seriesName.orEmpty()
+                                if (seriesNumber.isBlank()) {
+                                    seriesNumber = result.seriesOrder?.toString().orEmpty()
+                                }
+                                if (description.isBlank()) description = result.description
+                                if (coverUrl == null) coverUrl = result.coverUrl
+                            },
+                        )
+                    }
+                }
+            }
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Podstawowe dane", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Tytuł *") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    OutlinedTextField(
+                        value = author,
+                        onValueChange = { author = it },
+                        label = { Text("Autor") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    OutlinedTextField(
+                        value = isbn,
+                        onValueChange = { isbn = it },
+                        label = { Text("ISBN (opcjonalnie)") },
+                        singleLine = true,
+                        isError = !validIsbn,
+                        supportingText = {
+                            if (!validIsbn) Text("ISBN ma 10 lub 13 znaków.")
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Ascii,
+                            imeAction = ImeAction.Done,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    FilterChip(
+                        selected = wishlist,
+                        onClick = { wishlist = !wishlist },
+                        label = { Text("Lista życzeń · bez egzemplarza") },
+                    )
+                }
+            }
+
+            if (mode == MobileAddMode.MANUAL) {
+                item {
+                    DiscoveryCard {
+                        BookDiscoveryAssist(
+                            title = title,
+                            author = author,
+                            isbn = isbn,
+                            onTitle = { title = it },
+                            onAuthor = { author = it },
+                            onIsbn = { isbn = it },
+                            onCover = { coverUrl = it },
+                            onResult = { result ->
+                                title = result.title
+                                if (result.authors.isNotBlank() && author.isBlank()) author = result.authors
+                                if (isbn.isBlank() && result.exactIsbn) isbn = result.isbn
+                                if (publisher.isBlank()) publisher = result.publisher
+                                if (year.isBlank()) year = result.publicationYear?.toString().orEmpty()
+                                if (series.isBlank()) series = result.seriesName.orEmpty()
+                                if (seriesNumber.isBlank()) {
+                                    seriesNumber = result.seriesOrder?.toString().orEmpty()
+                                }
+                                if (description.isBlank()) description = result.description
+                                if (coverUrl == null) coverUrl = result.coverUrl
+                            },
+                        )
+                    }
+                }
+            }
+
+            item {
+                OutlinedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { advanced = !advanced },
+                    shape = RoundedCornerShape(20.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Więcej szczegółów", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Seria, wydanie, gatunki i notatki",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            if (advanced) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (advanced) "Zwiń" else "Rozwiń",
+                        )
+                    }
+                }
+            }
+
+            item {
+                AnimatedVisibility(
+                    visible = advanced,
+                    enter = expandVertically(animationSpec = tween(230)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(animationSpec = tween(190)) + fadeOut(tween(120)),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CoverPickerSection(
+                            title = title,
+                            coverUrl = coverUrl,
+                            onCoverChanged = { coverUrl = it },
+                        )
+                        OutlinedTextField(
+                            value = publisher, onValueChange = { publisher = it },
+                            label = { Text("Wydawnictwo") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = year, onValueChange = { year = it },
+                            label = { Text("Rok wydania") }, singleLine = true,
+                            isError = !validYear,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = series, onValueChange = { series = it },
+                            label = { Text("Seria") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = seriesNumber, onValueChange = { seriesNumber = it },
+                            label = { Text("Numer tomu") }, singleLine = true, isError = !validSeries,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = genres, onValueChange = { genres = it },
+                            label = { Text("Gatunki, oddzielone przecinkami") },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = tags, onValueChange = { tags = it },
+                            label = { Text("Tagi, oddzielone przecinkami") },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = description, onValueChange = { description = it },
+                            label = { Text("Opis lub notatki") },
+                            minLines = 2, maxLines = 5,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text("Oprawa", style = MaterialTheme.typography.labelLarge)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BookBinding.entries.forEach { option ->
+                                FilterChip(
+                                    selected = binding == option,
+                                    onClick = { binding = option },
+                                    label = { Text(when (option) {
+                                        BookBinding.HARD -> "Twarda"
+                                        BookBinding.SOFT -> "Miękka"
+                                        BookBinding.EBOOK -> "E-book"
+                                        BookBinding.UNKNOWN -> "Nieznana"
+                                    }) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (mode == MobileAddMode.ISBN) {
+                item {
+                    TextButton(onClick = onBulkScan) {
+                        Text("Skanuj wiele ISBN")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoveryCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content,
+        )
+    }
+}
