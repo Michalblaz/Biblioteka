@@ -790,29 +790,84 @@ private fun MobileSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
+    books: List<LibraryBook>,
+    recentQueries: List<String>,
+    onRecent: (String) -> Unit,
+    onOpenBook: (String) -> Unit,
 ) {
-    TextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        shape = RoundedCornerShape(28.dp),
-        placeholder = { Text(placeholder, maxLines = 1) },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-        trailingIcon = {
-            if (query.isNotBlank()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Wyczyść wyszukiwanie")
+    var focused by remember { mutableStateOf(false) }
+    val suggestions = remember(query, books) {
+        if (query.trim().length < 2) emptyList()
+        else books.filter { fuzzyBookMatch(it, query) }.take(4)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        TextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+            singleLine = true,
+            shape = RoundedCornerShape(28.dp),
+            placeholder = { Text(placeholder, maxLines = 1) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotBlank()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Wyczyść wyszukiwanie")
+                    }
+                }
+            },
+            colors = TextFieldDefaults.colors(
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+        )
+        AnimatedVisibility(
+            visible = focused && query.isBlank() && recentQueries.isNotEmpty(),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                recentQueries.forEach { phrase ->
+                    SuggestionChip(onClick = { onRecent(phrase) }, label = { Text(phrase) })
                 }
             }
-        },
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-    )
+        }
+        AnimatedVisibility(
+            visible = focused && query.trim().length >= 2 && suggestions.isNotEmpty(),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Column {
+                    suggestions.forEachIndexed { index, book ->
+                        ListItem(
+                            headlineContent = {
+                                Text(book.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
+                            supportingContent = {
+                                Text(book.authors.joinToString(", ").ifBlank { "Autor nieznany" },
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
+                            leadingContent = {
+                                Icon(Icons.Outlined.MenuBook, contentDescription = null)
+                            },
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenBook(book.id) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                        if (index != suggestions.lastIndex) HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -938,6 +993,59 @@ private fun MobileBookTile(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun MobileSyncStatusCard(
+    status: String,
+    autoEnabled: Boolean,
+    onSyncNow: () -> Unit,
+    onOpenSync: () -> Unit,
+) {
+    val state = when {
+        status.contains("konflikt", ignoreCase = true) -> "Wymaga sprawdzenia"
+        status.startsWith("Połączono:") -> "Zsynchronizowano"
+        status.startsWith("Sprawdzam") -> "Trwa synchronizacja"
+        status.startsWith("Nie udało") -> "Brak połączenia"
+        status.startsWith("Nie ma jeszcze") -> "Nie sparowano"
+        autoEnabled -> "Zapis lokalny"
+        else -> "Synchronizacja ręczna"
+    }
+    val busy = status.startsWith("Sprawdzam")
+    OutlinedCard(onClick = onOpenSync, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                when {
+                    busy -> Icons.Outlined.Sync
+                    status.contains("konflikt", ignoreCase = true) -> Icons.Outlined.ErrorOutline
+                    status.startsWith("Połączono:") -> Icons.Outlined.CloudDone
+                    else -> Icons.Outlined.CloudOff
+                },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(Modifier.weight(1f)) {
+                Text("Synchronizacja LAN", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    state,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            } else {
+                IconButton(onClick = onSyncNow) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "Synchronizuj teraz")
+                }
             }
         }
     }
