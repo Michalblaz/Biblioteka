@@ -1649,7 +1649,7 @@ internal fun CoverPickerSection(
 
     fun findCovers() {
         if (searching) return
-        if (title.trim().length < 3 && !isValidIsbn(isbn)) {
+        if (title.trim().length < 3 && !(isbn.isNotBlank() && isValidIsbn(isbn))) {
             message = "Wpisz tytuł lub ISBN, aby wyszukać okładkę."
             return
         }
@@ -1722,7 +1722,8 @@ internal fun CoverPickerSection(
     }
     OutlinedButton(
         onClick = ::findCovers,
-        enabled = !saving && !searching && (title.trim().length >= 3 || isValidIsbn(isbn)),
+        enabled = !saving && !searching &&
+            (title.trim().length >= 3 || isbn.isNotBlank() && isValidIsbn(isbn)),
         modifier = Modifier.fillMaxWidth(),
     ) { Text(if (searching) "Szukam okładek…" else "Znajdź okładkę online") }
     if (coverUrl != null) {
