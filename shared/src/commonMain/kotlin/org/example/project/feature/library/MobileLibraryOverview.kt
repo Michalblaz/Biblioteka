@@ -130,7 +130,7 @@ internal fun MobileLibraryOverview(
     var sortName by rememberSaveable { mutableStateOf(PhoneSort.TITLE.name) }
     var addMenu by remember { mutableStateOf(false) }
     var addingBook by remember { mutableStateOf(false) }
-    var addFromPhoto by remember { mutableStateOf(false) }
+    var addMode by remember { mutableStateOf(MobileAddMode.MANUAL) }
     var batchOpen by remember { mutableStateOf(false) }
     var filterDialog by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -160,7 +160,9 @@ internal fun MobileLibraryOverview(
         }
     }
 
-    LibraryBackHandler(enabled = page != PhonePage.HOME) { navigateBack() }
+    LibraryBackHandler(enabled = !addingBook && (addMenu || page != PhonePage.HOME)) {
+        if (addMenu) addMenu = false else navigateBack()
+    }
 
     val ownedCopies = books.sumOf { it.ownedCopyCount }
     val selectedShelf = collections.firstOrNull { it.id == selectedShelfId }
@@ -217,13 +219,21 @@ internal fun MobileLibraryOverview(
         }
 
     if (addingBook) {
-        BookEditorDialog(
-            initial = null,
+        MobileBookAddScreen(
+            mode = addMode,
             defaultWishlist = page == PhonePage.CATALOG && category == PhoneCategory.WISHLIST,
-            startWithPhoto = addFromPhoto,
-            onDismiss = { addingBook = false; addFromPhoto = false },
-            onSave = { onAddBook(it); addingBook = false; addFromPhoto = false },
+            onBack = { addingBook = false },
+            onSave = { book ->
+                onAddBook(book)
+                addingBook = false
+            },
+            onBulkScan = {
+                addingBook = false
+                batchOpen = true
+            },
+            modifier = modifier.fillMaxSize(),
         )
+        return
     }
     if (batchOpen) {
         BatchScanDialog(
@@ -254,8 +264,9 @@ internal fun MobileLibraryOverview(
         )
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+        modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
@@ -324,34 +335,6 @@ internal fun MobileLibraryOverview(
                     icon = { Icon(Icons.Outlined.BarChart, contentDescription = null) },
                     label = { Text("Statystyki") },
                 )
-            }
-        },
-        floatingActionButton = {
-            if (page == PhonePage.HOME || page == PhonePage.CATALOG) {
-                Box {
-                    FloatingActionButton(
-                        onClick = { addMenu = true },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) { Icon(Icons.Outlined.Add, contentDescription = "Dodaj książkę lub skanuj ISBN") }
-                    DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Dodaj książkę") },
-                            leadingIcon = { Icon(Icons.Outlined.MenuBook, contentDescription = null) },
-                            onClick = { addMenu = false; addFromPhoto = false; addingBook = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Rozpoznaj ze zdjęcia") },
-                            leadingIcon = { Icon(Icons.Outlined.CameraAlt, contentDescription = null) },
-                            onClick = { addMenu = false; addFromPhoto = true; addingBook = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Skanuj wiele ISBN") },
-                            leadingIcon = { Icon(Icons.Outlined.QrCodeScanner, contentDescription = null) },
-                            onClick = { addMenu = false; batchOpen = true },
-                        )
-                    }
-                }
             }
         },
     ) { padding ->
@@ -632,6 +615,25 @@ internal fun MobileLibraryOverview(
             PhonePage.REVIEW -> Box(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp),
             ) { LibraryQualityPanel(books, onOpenBook, Modifier.fillMaxSize()) }
+        }
+        }
+        if (page == PhonePage.HOME || page == PhonePage.CATALOG) {
+            LibraryArcAddMenu(
+                expanded = addMenu,
+                onExpandedChange = { addMenu = it },
+                onManual = {
+                    addMode = MobileAddMode.MANUAL
+                    addingBook = true
+                },
+                onIsbn = {
+                    addMode = MobileAddMode.ISBN
+                    addingBook = true
+                },
+                onPhoto = {
+                    addMode = MobileAddMode.COVER
+                    addingBook = true
+                },
+            )
         }
     }
 }
