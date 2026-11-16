@@ -127,10 +127,11 @@ fun scoreBookMatch(found: IsbnLookupResult, wantedTitle: String, wantedAuthor: S
             .any { candidates.split(" ").contains(it) } -> 12
         else -> -25
     }
+    // Exact title and author stay the strongest criteria; amongst close matches,
+    // prefer the option that can fill more fields without manual typing.
     return titlePoints + authorPoints +
-        (if (found.language == "pl") 10 else 0) +
-        (if (found.publisher.isNotBlank()) 4 else 0) +
-        (if (found.coverUrl != null) 3 else 0)
+        (if (found.language == "pl") 8 else 0) +
+        editionMetadataScore(found)
 }
 
 fun rankBookMatches(
