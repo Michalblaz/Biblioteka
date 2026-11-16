@@ -274,6 +274,17 @@ internal fun BookDiscoveryAssist(
                                 selected = candidateIndex == index,
                                 onClick = { candidateIndex = index },
                             )
+                            if (edition.coverUrl != null && index < 8) {
+                                BookCover(
+                                    edition.title,
+                                    BookEdition(
+                                        id = "edition-choice-$index",
+                                        coverUrl = edition.coverUrl,
+                                    ),
+                                    Modifier.width(43.dp),
+                                )
+                                Spacer(Modifier.width(7.dp))
+                            }
                             Column(Modifier.weight(1f)) {
                                 Text(edition.title, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
                                 Text(
@@ -284,6 +295,16 @@ internal fun BookDiscoveryAssist(
                                     (if (edition.exactIsbn) "Zgodny ISBN" else "Sprawdź wydanie") +
                                         " · " + (edition.language ?: "język nieznany") +
                                         " · " + edition.source,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    listOfNotNull(
+                                        "opis".takeIf { edition.description.isNotBlank() },
+                                        "wydawca".takeIf { edition.publisher.isNotBlank() },
+                                        "rok".takeIf { edition.publicationYear != null },
+                                        "okładka".takeIf { edition.coverUrl != null },
+                                    ).joinToString(" · ").ifBlank { "Podstawowe informacje" },
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
