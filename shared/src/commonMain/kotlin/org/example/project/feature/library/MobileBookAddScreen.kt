@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.example.project.core.model.BookBinding
+import org.example.project.core.model.BookEdition
 import org.example.project.core.model.BookFormData
 import org.example.project.core.model.isValidIsbn
 import org.example.project.core.model.parseBookLabels
@@ -61,6 +62,8 @@ internal fun MobileBookAddScreen(
     var wishlist by rememberSaveable { mutableStateOf(defaultWishlist) }
     var binding by remember { mutableStateOf(BookBinding.UNKNOWN) }
     var advanced by rememberSaveable { mutableStateOf(false) }
+    var showDiscovery by rememberSaveable { mutableStateOf(mode != MobileAddMode.MANUAL) }
+    var discardDialog by remember { mutableStateOf(false) }
 
     val validIsbn = isValidIsbn(isbn)
     val validYear = year.isBlank() || year.toIntOrNull()?.let { it in 1450..2100 } == true
@@ -89,7 +92,29 @@ internal fun MobileBookAddScreen(
         )
     }
 
-    LibraryBackHandler(enabled = true, onBack = onBack)
+    val hasDraft = listOf(
+        title, author, isbn, publisher, year, series, seriesNumber, genres, tags, description,
+    ).any(String::isNotBlank) || coverUrl != null
+    val requestBack: () -> Unit = {
+        if (hasDraft) discardDialog = true else onBack()
+    }
+    LibraryBackHandler(enabled = true, onBack = requestBack)
+
+    if (discardDialog) {
+        AlertDialog(
+            onDismissRequest = { discardDialog = false },
+            title = { Text("Odrzucić zmiany?") },
+            text = { Text("Niezapisane dane tej książki zostaną utracone.") },
+            confirmButton = {
+                TextButton(onClick = { discardDialog = false; onBack() }) {
+                    Text("Odrzuć")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { discardDialog = false }) { Text("Kontynuuj") }
+            },
+        )
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -98,7 +123,7 @@ internal fun MobileBookAddScreen(
             TopAppBar(
                 title = { Text("Dodaj książkę", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = requestBack) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = "Wróć bez zapisu")
                     }
                 },
@@ -238,29 +263,86 @@ internal fun MobileBookAddScreen(
 
             if (mode == MobileAddMode.MANUAL) {
                 item {
-                    DiscoveryCard {
-                        BookDiscoveryAssist(
+                    OutlinedCard(
+                        onClick = { showDiscovery = !showDiscovery },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Uzupełnij automatycznie", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "ISBN, zdjęcie lub katalog",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                if (showDiscovery) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = if (showDiscovery) "Zwiń" else "Rozwiń",
+                            )
+                        }
+                    }
+                }
+                item {
+                    AnimatedVisibility(
+                        visible = showDiscovery,
+                        enter = expandVertically(tween(230)) + fadeIn(tween(160)),
+                        exit = shrinkVertically(tween(190)) + fadeOut(tween(120)),
+                    ) {
+                        DiscoveryCard {
+                            BookDiscoveryAssist(
+                                title = title,
+                                author = author,
+                                isbn = isbn,
+                                onTitle = { title = it },
+                                onAuthor = { author = it },
+                                onIsbn = { isbn = it },
+                                onCover = { coverUrl = it },
+                                onResult = { result ->
+                                    title = result.title
+                                    if (result.authors.isNotBlank() && author.isBlank()) author = result.authors
+                                    if (isbn.isBlank() && result.exactIsbn) isbn = result.isbn
+                                    if (publisher.isBlank()) publisher = result.publisher
+                                    if (year.isBlank()) year = result.publicationYear?.toString().orEmpty()
+                                    if (series.isBlank()) series = result.seriesName.orEmpty()
+                                    if (seriesNumber.isBlank()) {
+                                        seriesNumber = result.seriesOrder?.toString().orEmpty()
+                                    }
+                                    if (description.isBlank()) description = result.description
+                                    if (coverUrl == null) coverUrl = result.coverUrl
+                                },
+                            )
+                        }
+                    }
+    
+                    }
+                }
+            }
+
+            if (coverUrl != null) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        BookCover(
                             title = title,
-                            author = author,
-                            isbn = isbn,
-                            onTitle = { title = it },
-                            onAuthor = { author = it },
-                            onIsbn = { isbn = it },
-                            onCover = { coverUrl = it },
-                            onResult = { result ->
-                                title = result.title
-                                if (result.authors.isNotBlank() && author.isBlank()) author = result.authors
-                                if (isbn.isBlank() && result.exactIsbn) isbn = result.isbn
-                                if (publisher.isBlank()) publisher = result.publisher
-                                if (year.isBlank()) year = result.publicationYear?.toString().orEmpty()
-                                if (series.isBlank()) series = result.seriesName.orEmpty()
-                                if (seriesNumber.isBlank()) {
-                                    seriesNumber = result.seriesOrder?.toString().orEmpty()
-                                }
-                                if (description.isBlank()) description = result.description
-                                if (coverUrl == null) coverUrl = result.coverUrl
-                            },
+                            edition = BookEdition(id = "add-preview", coverUrl = coverUrl),
+                            modifier = Modifier.width(56.dp),
                         )
+                        Column(Modifier.weight(1f)) {
+                            Text("Wybrana okładka", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Możesz ją zmienić w szczegółach.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
