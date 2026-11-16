@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +112,7 @@ fun LibraryScreen(
     onDeleteCopy: (String, String) -> Unit,
 ) {
     var section by remember { mutableStateOf(CatalogSection.ALL) }
+    val mobileStateHolder = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.fillMaxSize().background(LibraryColors.Ink)) {
         if (appearance.backgroundRef != null) {
             UserAppearanceImage(
@@ -160,6 +162,28 @@ fun LibraryScreen(
                     onDeleteCopy = { copyId -> onDeleteCopy(currentBook.id, copyId) },
                     modifier = Modifier.weight(1f),
                 )
+            } else if (!desktop) {
+                mobileStateHolder.SaveableStateProvider("mobile-library") {
+                    MobileLibraryOverview(
+                        books = books,
+                        collections = collections,
+                        repository = repository,
+                        appearance = appearance,
+                        onUpdateAppearance = onUpdateAppearance,
+                        autoSyncStatus = autoSyncStatus,
+                        hostSupported = hostSupported,
+                        hostStatus = hostStatus,
+                        hostActive = hostActive,
+                        onSyncNow = onSyncNow,
+                        onAddCollection = onAddCollection,
+                        onUpdateCollection = onUpdateCollection,
+                        onDeleteCollection = onDeleteCollection,
+                        onOpenSync = onOpenSync,
+                        onOpenBook = onOpenBook,
+                        onAddBook = onAddBook,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             } else {
                 LibraryOverview(
                     books = books,
@@ -1102,7 +1126,7 @@ internal fun BookCover(
 
 
 @Composable
-private fun BookEditorDialog(
+internal fun BookEditorDialog(
     initial: BookFormData?,
     defaultWishlist: Boolean = false,
     onDismiss: () -> Unit,
