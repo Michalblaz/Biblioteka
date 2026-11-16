@@ -130,6 +130,7 @@ internal fun MobileLibraryOverview(
     var sortName by rememberSaveable { mutableStateOf(PhoneSort.TITLE.name) }
     var addMenu by remember { mutableStateOf(false) }
     var addingBook by remember { mutableStateOf(false) }
+    var addFromPhoto by remember { mutableStateOf(false) }
     var batchOpen by remember { mutableStateOf(false) }
     var filterDialog by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -219,8 +220,9 @@ internal fun MobileLibraryOverview(
         BookEditorDialog(
             initial = null,
             defaultWishlist = page == PhonePage.CATALOG && category == PhoneCategory.WISHLIST,
-            onDismiss = { addingBook = false },
-            onSave = { onAddBook(it); addingBook = false },
+            startWithPhoto = addFromPhoto,
+            onDismiss = { addingBook = false; addFromPhoto = false },
+            onSave = { onAddBook(it); addingBook = false; addFromPhoto = false },
         )
     }
     if (batchOpen) {
@@ -336,7 +338,12 @@ internal fun MobileLibraryOverview(
                         DropdownMenuItem(
                             text = { Text("Dodaj książkę") },
                             leadingIcon = { Icon(Icons.Outlined.MenuBook, contentDescription = null) },
-                            onClick = { addMenu = false; addingBook = true },
+                            onClick = { addMenu = false; addFromPhoto = false; addingBook = true },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Rozpoznaj ze zdjęcia") },
+                            leadingIcon = { Icon(Icons.Outlined.CameraAlt, contentDescription = null) },
+                            onClick = { addMenu = false; addFromPhoto = true; addingBook = true },
                         )
                         DropdownMenuItem(
                             text = { Text("Skanuj wiele ISBN") },
