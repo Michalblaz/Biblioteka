@@ -49,6 +49,7 @@ import org.example.project.core.settings.isDesktopPlatform
 import org.example.project.core.catalog.IsbnLookupResult
 import org.example.project.core.catalog.IsbnLookupOptions
 import org.example.project.core.catalog.lookupIsbnOptions
+import org.example.project.core.catalog.lookupBooksByTitle
 import org.example.project.core.catalog.lookupIsbn
 import org.example.project.core.media.readLibraryImage
 import org.example.project.core.media.saveLibraryImage
@@ -1591,66 +1592,208 @@ private fun IsbnAssist(
     }
 }
 
+private data class CoverSuggestion(
+    val url: String,
+    val source: String,
+    val title: String,
+    val exactEdition: Boolean,
+)
+
+/**
+ * Photos remain optional; the fallback cover is always usable.
+ * Search first for the precise ISBN, then explicitly labeled title-only choices.
+ */
 @Composable
 internal fun CoverPickerSection(
     title: String,
     coverUrl: String?,
     onCoverChanged: (String?) -> Unit,
+    author: String = "",
+    isbn: String = "",
 ) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    val saveSelected: (ByteArray) -> Unit = { bytes ->
+    var searching by remember { mutableStateOf(false) }
+    var suggested by remember(title, isbn) { mutableStateOf<List<CoverSuggestion>>(emptyList()) }
+    var selectionOpen by remember { mutableStateOf(false) }
+    var selectionIndex by remember { mutableIntStateOf(0) }
+
+    val savePhoto: (ByteArray) -> Unit = { bytes ->
         scope.launch {
             saving = true
             message = null
             try {
                 withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
-                val ref = withContext(Dispatchers.IO) { saveLibraryImage(bytes) }
-                onCoverChanged(ref)
+                val reference = withContext(Dispatchers.IO) { saveLibraryImage(bytes) }
+                onCoverChanged(reference)
+                message = "Okładka została zapisana na urządzeniu."
             } catch (e: Exception) {
-                message = e.message ?: "Nie udało się zapisać okładki"
+                message = e.message ?: "Nie udało się zapisać zdjęcia."
             } finally {
                 saving = false
             }
         }
     }
-    val pick = rememberLibraryCoverPicker(
-        onPicked = saveSelected,
+
+    val gallery = rememberLibraryCoverPicker(
+        onPicked = savePhoto,
         onError = { message = it },
     )
     val camera = rememberLibraryCoverCamera(
-        onPicked = saveSelected,
+        onPicked = savePhoto,
         onError = { message = it },
     )
+
+    fun findCovers() {
+        if (searching) return
+        if (title.trim().length < 3 && !isValidIsbn(isbn)) {
+            message = "Wpisz tytuł lub ISBN, aby wyszukać okładkę."
+            return
+        }
+        scope.launch {
+            searching = true
+            message = null
+            suggested = emptyList()
+            try {
+                val matches = withContext(Dispatchers.IO) {
+                    val confirmed = if (isbn.isNotBlank() && isValidIsbn(isbn)) {
+                        runCatching { lookupIsbnOptions(isbn).editions.filter { it.exactIsbn } }
+                            .getOrDefault(emptyList())
+                    } else emptyList()
+                    val havePhotos = confirmed.any { it.coverUrl != null || it.coverChoices.isNotEmpty() }
+                    val related = if (!havePhotos && title.trim().length >= 3) {
+                        runCatching { lookupBooksByTitle(title, author) }
+                            .getOrDefault(emptyList())
+                    } else emptyList()
+                    (confirmed + related).flatMap { found ->
+                        (found.coverChoices + listOfNotNull(found.coverUrl)).distinct().map { url ->
+                            CoverSuggestion(
+                                url = url, source = found.source, title = found.title,
+                                exactEdition = found in confirmed,
+                            )
+                        }
+                    }.distinctBy { it.url }.take(16)
+                }
+                suggested = matches
+                if (matches.isNotEmpty()) {
+                    selectionIndex = 0
+                    selectionOpen = true
+                } else {
+                    message = "Nie znaleziono zdjęcia w katalogach. Wybierz galerię lub aparat."
+                }
+            } catch (e: Exception) {
+                message = "Wyszukiwanie zdjęć nie powiodło się. Możesz dodać własne."
+            } finally {
+                searching = false
+            }
+        }
+    }
+
     Text("Okładka", style = MaterialTheme.typography.titleSmall)
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BookCover(title, BookEdition(id = "preview", coverUrl = coverUrl), Modifier.width(82.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = pick, enabled = !saving) {
-                Text(if (saving) "Zapisywanie..." else "Wybierz zdjęcie")
+        BookCover(title.ifBlank { "Moja książka" },
+            BookEdition(id = "cover-preview", coverUrl = coverUrl), Modifier.width(88.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                if (coverUrl == null) "Brak zdjęcia? Dodaj własne lub poszukaj w katalogach."
+                else "Możesz zmienić wybraną okładkę.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = gallery, enabled = !saving && !searching) {
+                Text("Z galerii")
             }
             if (camera != null) {
-                OutlinedButton(onClick = camera, enabled = !saving) {
+                OutlinedButton(onClick = camera, enabled = !saving && !searching) {
                     Text("Zrób zdjęcie")
-                }
-            }
-            if (coverUrl != null) {
-                OutlinedButton(onClick = { onCoverChanged(null) }, enabled = !saving) {
-                    Text("Usuń okładkę")
                 }
             }
         }
     }
-    if (message != null) {
-        Text(message.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+    OutlinedButton(
+        onClick = ::findCovers,
+        enabled = !saving && !searching && (title.trim().length >= 3 || isValidIsbn(isbn)),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(if (searching) "Szukam okładek…" else "Znajdź okładkę online") }
+    if (coverUrl != null) {
+        TextButton(onClick = { onCoverChanged(null) }, enabled = !saving) {
+            Text("Usuń okładkę")
+        }
+    }
+    if (saving || searching) {
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    }
+    message?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    if (selectionOpen && suggested.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { selectionOpen = false },
+            title = { Text("Wybierz okładkę") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Text(
+                        "Zdjęcia z wyszukiwania po tytule mogą przedstawiać inne wydanie. " +
+                            "Porównaj okładkę ze swoją książką.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    suggested.forEachIndexed { index, candidate ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable { selectionIndex = index }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            BookCover(
+                                candidate.title,
+                                BookEdition(id = "cover-option-$index", coverUrl = candidate.url),
+                                Modifier.width(67.dp),
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(candidate.title, maxLines = 2,
+                                    style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    if (candidate.exactEdition) "Zgodny ISBN · " + candidate.source
+                                    else "Inne możliwe wydanie · " + candidate.source,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            RadioButton(
+                                selected = selectionIndex == index,
+                                onClick = { selectionIndex = index },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    suggested.getOrNull(selectionIndex)?.let { onCoverChanged(it.url) }
+                    selectionOpen = false
+                }) { Text("Użyj okładki") }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectionOpen = false }) { Text("Anuluj") }
+            },
+        )
     }
 }
-
 @Composable
 private fun ReadingTracker(
     tracking: BookTracking,
