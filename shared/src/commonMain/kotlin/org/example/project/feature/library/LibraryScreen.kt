@@ -185,6 +185,8 @@ fun LibraryScreen(
                         onOpenSync = onOpenSync,
                         onOpenBook = onOpenBook,
                         onAddBook = onAddBook,
+                        onAddCopy = onAddCopy,
+                        onAddEdition = onAddEdition,
                         modifier = Modifier.weight(1f),
                     )
                 }
