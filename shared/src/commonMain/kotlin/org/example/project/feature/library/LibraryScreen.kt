@@ -133,6 +133,9 @@ fun LibraryScreen(
                 LibrarySidebar(section = section, onSection = { section = it }, onOpenSync = onOpenSync)
             }
             val currentBook = books.firstOrNull { it.id == openBookId }
+            if (!desktop && currentBook != null) {
+                LibraryBackHandler(enabled = true, onBack = onBack)
+            }
             if (currentBook != null) {
                 BookDetails(
                     book = currentBook,
