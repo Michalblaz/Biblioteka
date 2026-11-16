@@ -75,9 +75,11 @@ fun parseNationalLibraryRecords(
 }
 
 /** Search by title returns possible works/editions, not a verified ISBN match. */
-fun parseNationalLibraryTitleRecords(json: String): List<IsbnLookupResult> =
+fun parseNationalLibraryTitleRecords(
+    json: String, sourceName: String = "Biblioteka Narodowa (tytuł)",
+): List<IsbnLookupResult> =
     parseNationalLibraryRecords(
-        json, requestedIsbn = "", sourceName = "Biblioteka Narodowa (tytuł)", titleMode = true,
+        json, requestedIsbn = "", sourceName = sourceName, titleMode = true,
     )
 
 /** Checksums are generated only for normalization, not retroactive DB validation. */
