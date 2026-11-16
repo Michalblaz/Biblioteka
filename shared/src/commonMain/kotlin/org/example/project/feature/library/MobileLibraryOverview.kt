@@ -83,18 +83,8 @@ private fun matchesCategory(book: LibraryBook, category: PhoneCategory): Boolean
     PhoneCategory.SERIES -> !book.seriesName.isNullOrBlank()
 }
 
-private fun matchesBookQuery(book: LibraryBook, query: String): Boolean {
-    val q = query.trim()
-    return q.isEmpty() || book.title.contains(q, ignoreCase = true) ||
-        book.authors.any { it.contains(q, ignoreCase = true) } ||
-        book.seriesName?.contains(q, ignoreCase = true) == true ||
-        book.genres.any { it.contains(q, ignoreCase = true) } ||
-        book.tags.any { it.contains(q, ignoreCase = true) } ||
-        book.editions.any {
-            it.isbn13?.contains(q, ignoreCase = true) == true ||
-                it.publisher?.contains(q, ignoreCase = true) == true
-        }
-}
+private fun matchesBookQuery(book: LibraryBook, query: String): Boolean =
+    fuzzyBookMatch(book, query)
 
 private fun categoryCount(
     category: PhoneCategory,
@@ -461,7 +451,18 @@ internal fun MobileLibraryOverview(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        MobileSearchField(homeQuery, { homeQuery = it }, "Szukaj książek, autorów, ISBN...")
+                        MobileSearchField(
+                            query = homeQuery,
+                            onQueryChange = { homeQuery = it },
+                            placeholder = "Szukaj książek, autorów, ISBN...",
+                            books = books,
+                            recentQueries = recentQueries,
+                            onRecent = { homeQuery = it },
+                            onOpenBook = { id ->
+                                recordQuery(homeQuery)
+                                onOpenBook(id)
+                            },
+                        )
                     }
                     if (homeQuery.isBlank()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -489,7 +490,12 @@ internal fun MobileLibraryOverview(
                                 MobileToolRow("Porządkowanie biblioteki", Icons.Outlined.Tune) {
                                     pageName = PhonePage.REVIEW.name
                                 }
-                                MobileToolRow("Synchronizacja LAN", Icons.Outlined.Sync, onOpenSync)
+                                MobileSyncStatusCard(
+                                    status = autoSyncStatus,
+                                    autoEnabled = appearance.autoLanSync,
+                                    onSyncNow = onSyncNow,
+                                    onOpenSync = onOpenSync,
+                                )
                             }
                         }
                     } else {
@@ -506,7 +512,17 @@ internal fun MobileLibraryOverview(
                             }
                         } else {
                             items(results, key = { it.id }) { book ->
-                                MobileBookTile(book, onClick = { onOpenBook(book.id) })
+                                MobileBookTile(
+                                    book = book,
+                                    onClick = {
+                                        recordQuery(if (page == PhonePage.HOME) homeQuery else catalogQuery)
+                                        onOpenBook(book.id)
+                                    },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        quickBookId = book.id
+                                    },
+                                )
                             }
                         }
                     }
@@ -599,7 +615,18 @@ internal fun MobileLibraryOverview(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            MobileSearchField(catalogQuery, { catalogQuery = it }, "Szukaj w tej kategorii...")
+                            MobileSearchField(
+                                query = catalogQuery,
+                                onQueryChange = { catalogQuery = it },
+                                placeholder = "Szukaj w tej kategorii...",
+                                books = filteredBooks,
+                                recentQueries = recentQueries,
+                                onRecent = { catalogQuery = it },
+                                onOpenBook = { id ->
+                                    recordQuery(catalogQuery)
+                                    onOpenBook(id)
+                                },
+                            )
                         }
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -693,7 +720,17 @@ internal fun MobileLibraryOverview(
                             }
                         } else {
                             items(filteredBooks, key = { it.id }) { book ->
-                                MobileBookTile(book, onClick = { onOpenBook(book.id) })
+                                MobileBookTile(
+                                    book = book,
+                                    onClick = {
+                                        recordQuery(if (page == PhonePage.HOME) homeQuery else catalogQuery)
+                                        onOpenBook(book.id)
+                                    },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        quickBookId = book.id
+                                    },
+                                )
                             }
                         }
                     }
@@ -826,13 +863,25 @@ private fun MobileCategoryTile(category: PhoneCategory, count: Int, onClick: () 
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MobileBookTile(book: LibraryBook, onClick: () -> Unit) {
+private fun MobileBookTile(
+    book: LibraryBook,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val tileColor by animateColorAsState(
+        targetValue = if (book.tracking.readingStatus == ReadingStatus.READING)
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        else MaterialTheme.colorScheme.surface,
+        label = "Zmiana statusu książki",
+    )
     Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().combinedClickable(
+            onClick = onClick, onLongClick = onLongClick,
+        ),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = tileColor),
     ) {
         Column(
             Modifier.fillMaxWidth().padding(12.dp),
