@@ -163,16 +163,34 @@ fun parseOpenLibraryWorkEditions(json: String, requestedIsbn: String): List<Isbn
     }
 }
 
+/**
+ * Compare metadata usefulness *within* an ISBN confidence group.
+ * A full but unrelated edition must NEVER outrank the confirmed scanned ISBN.
+ * Values only count when present, and Polish text is preferred in a close match.
+ */
+fun editionMetadataScore(result: IsbnLookupResult): Int =
+    (if (result.authors.isNotBlank()) 4 else 0) +
+    (if (result.description.isNotBlank()) 4 else 0) +
+    (if (result.publisher.isNotBlank()) 3 else 0) +
+    (if (result.publicationYear != null) 3 else 0) +
+    (if (result.coverUrl != null || result.coverChoices.isNotEmpty()) 3 else 0) +
+    (if (result.language == "pl") 2 else 0) +
+    (if (!result.seriesName.isNullOrBlank()) 1 else 0) +
+    (if (result.seriesOrder != null) 1 else 0)
+
+/** Exact scanned ISBN first; most complete metadata for that edition next. */
 fun rankIsbnEditions(
     editions: List<IsbnLookupResult>, requestedIsbn: String,
 ): List<IsbnLookupResult> = editions
-    .distinctBy { listOf(it.isbn.filter(Char::isLetterOrDigit).uppercase(), it.source, it.title, it.publisher) }
+    .distinctBy {
+        listOf(it.isbn.filter(Char::isLetterOrDigit).uppercase(), it.source, it.title, it.publisher)
+    }
     .sortedWith(
         compareByDescending<IsbnLookupResult> {
             it.exactIsbn && isEquivalentIsbn(it.isbn, requestedIsbn)
-        }.thenByDescending { it.language == "pl" }
-            .thenByDescending { it.seriesName != null && it.seriesOrder != null }
-            .thenByDescending { it.publisher.isNotBlank() }
+        }
+            .thenByDescending(::editionMetadataScore)
+            .thenByDescending { it.language == "pl" }
             .thenByDescending { it.coverUrl != null }
     )
 
