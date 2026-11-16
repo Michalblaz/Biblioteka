@@ -120,6 +120,8 @@ internal fun MobileLibraryOverview(
     onAddBook: (BookFormData) -> Unit,
     onAddCopy: (String, String) -> Unit,
     onAddEdition: (String, EditionFormData) -> Unit,
+    onLendCopy: (String, String, String, Int?, String) -> Unit,
+    onReturnLoan: (String, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var pageName by rememberSaveable { mutableStateOf(PhonePage.HOME.name) }
@@ -139,6 +141,8 @@ internal fun MobileLibraryOverview(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var quickBookId by remember { mutableStateOf<String?>(null) }
+    var lendingSelection by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var returningSelection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var recentQueries by rememberSaveable { mutableStateOf(listOf<String>()) }
     var trackingRevision by remember { mutableIntStateOf(0) }
     var addMenu by remember { mutableStateOf(false) }
@@ -338,8 +342,58 @@ internal fun MobileLibraryOverview(
                 onAddCopy(quickBook.id, editionId)
                 scope.launch { snackbarHostState.showSnackbar("Dodano egzemplarz") }
             },
+            onLend = { copyId -> lendingSelection = quickBook.id to copyId },
+            onReturn = { loanId -> returningSelection = quickBook.id to loanId },
         )
     }
+
+    lendingSelection?.let { (bookId, copyId) ->
+        val book = books.firstOrNull { it.id == bookId }
+        val available = book?.copies?.any { copy ->
+            copy.id == copyId && copy.ownership == CopyOwnership.OWNED &&
+                !copy.lentOut && book.activeLoans.none { it.copyId == copy.id }
+        } == true
+        if (available) {
+            LendDialog(
+                onDismiss = { lendingSelection = null },
+                onSave = { borrower, days, note ->
+                    onLendCopy(bookId, copyId, borrower, days, note)
+                    lendingSelection = null
+                    scope.launch { snackbarHostState.showSnackbar("Zapisano wypożyczenie") }
+                },
+            )
+        } else {
+            LaunchedEffect(bookId, copyId) { lendingSelection = null }
+        }
+    }
+
+    returningSelection?.let { (bookId, loanId) ->
+        val active = books.firstOrNull { it.id == bookId }
+            ?.activeLoans?.firstOrNull { it.id == loanId }
+        if (active != null) {
+            AlertDialog(
+                onDismissRequest = { returningSelection = null },
+                title = { Text("Potwierdź zwrot") },
+                text = {
+                    Text("Oznaczyć zwrot od: " + active.borrower +
+                        "? Historia wypożyczenia zostanie zachowana.")
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onReturnLoan(bookId, loanId)
+                        returningSelection = null
+                        scope.launch { snackbarHostState.showSnackbar("Zapisano zwrot") }
+                    }) { Text("Zwrócono") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { returningSelection = null }) { Text("Anuluj") }
+                },
+            )
+        } else {
+            LaunchedEffect(bookId, loanId) { returningSelection = null }
+        }
+    }
+
     if (batchOpen) {
         BatchScanDialog(
             alreadyOwned = books.flatMap { it.editions }
