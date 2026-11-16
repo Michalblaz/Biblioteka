@@ -10,6 +10,7 @@ fun parseNationalLibraryRecords(
     raw: String,
     requestedIsbn: String,
     sourceName: String = "Biblioteka Narodowa (MARC21)",
+    titleMode: Boolean = false,
 ): List<IsbnLookupResult> {
     val root = Json.parseToJsonElement(raw) as? JsonObject ?: return emptyList()
     val list = root["bibs"] as? JsonArray ?: return emptyList()
@@ -27,7 +28,7 @@ fun parseNationalLibraryRecords(
             it.substringBefore("(").substringBefore(" ").replace("-", "")
                 .filter { character -> character.isDigit() || character == 'X' }
         }.filter { it.length == 10 || it.length == 13 }
-        if (identifiers.none { isEquivalentIsbn(it, requestedIsbn) }) return@mapNotNull null
+        if (!titleMode && identifiers.none { isEquivalentIsbn(it, requestedIsbn) }) return@mapNotNull null
         val title = (get("245", "a").firstOrNull().orEmpty() + " " +
             get("245", "b").firstOrNull().orEmpty()).trim()
             .trimEnd(' ', '/', ':', ';', '.')
@@ -62,16 +63,22 @@ fun parseNationalLibraryRecords(
             authors = person.trimEnd(',', '.', ' '),
             publisher = publisher,
             publicationYear = year,
-            isbn = requestedIsbn,
+            isbn = if (titleMode) identifiers.firstOrNull().orEmpty() else requestedIsbn,
             coverUrl = null,
             source = sourceName,
             language = language,
-            exactIsbn = true,
+            exactIsbn = !titleMode,
             seriesName = seriesName,
             seriesOrder = seriesNumber,
         )
     }.distinctBy { listOf(it.title, it.publisher, it.publicationYear) }.take(15)
 }
+
+/** Search by title returns possible works/editions, not a verified ISBN match. */
+fun parseNationalLibraryTitleRecords(json: String): List<IsbnLookupResult> =
+    parseNationalLibraryRecords(
+        json, requestedIsbn = "", sourceName = "Biblioteka Narodowa (tytuł)", titleMode = true,
+    )
 
 /** Checksums are generated only for normalization, not retroactive DB validation. */
 fun isEquivalentIsbn(first: String, second: String): Boolean {
