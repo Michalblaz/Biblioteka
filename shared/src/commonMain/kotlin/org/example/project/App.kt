@@ -47,6 +47,8 @@ import org.example.project.feature.library.LibraryScreen
 import org.example.project.feature.library.LibraryOpeningSplash
 import org.example.project.feature.library.LanSyncDialog
 import org.example.project.core.sync.syncTrustedLanComputerOnce
+import org.example.project.core.sync.loadPendingSyncFlag
+import org.example.project.core.sync.storePendingSyncFlag
 import org.example.project.core.sync.createLanServer
 
 @Composable
@@ -90,6 +92,11 @@ fun App(
     var error by remember { mutableStateOf<String?>(null) }
     var syncOpen by remember { mutableStateOf(false) }
     var autoSyncStatus by remember { mutableStateOf("") }
+    var localChangesPending by remember { mutableStateOf(false) }
+    var dataRevision by remember { mutableIntStateOf(0) }
+    LaunchedEffect(repository) {
+        if (loadPendingSyncFlag()) localChangesPending = true
+    }
     var syncing by remember { mutableStateOf(false) }
     val lanHost = remember(repository) { createLanServer(repository) }
     var autoHostActive by remember { mutableStateOf(false) }
@@ -124,6 +131,7 @@ fun App(
 
     suspend fun performAutoSync() {
         if (syncing || syncOpen) return
+        val startedAtRevision = dataRevision
         syncing = true
         autoSyncStatus = "Sprawdzam sparowany komputer..."
         try {
@@ -138,6 +146,11 @@ fun App(
                     (if (result.conflicts + result.collectionConflicts > 0)
                         " • konflikty do sprawdzenia: " +
                             (result.conflicts + result.collectionConflicts) else "")
+            if (result != null && result.conflicts == 0 && result.collectionConflicts == 0 &&
+                startedAtRevision == dataRevision) {
+                localChangesPending = false
+                storePendingSyncFlag(false)
+            }
         } catch (e: Exception) {
             autoSyncStatus = "Nie udało się połączyć z komputerem. " +
                 (e.message ?: "Sprawdź Wi-Fi i serwer LAN.")
@@ -155,10 +168,15 @@ fun App(
         }
     }
 
-    fun save(operation: suspend () -> Unit) {
+    fun save(trackForSync: Boolean = true, operation: suspend () -> Unit) {
+        if (trackForSync) dataRevision++
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { operation() }
+                if (trackForSync) {
+                    localChangesPending = true
+                    storePendingSyncFlag(true)
+                }
             } catch (e: Exception) {
                 error = e.message ?: "Nie udało się zapisać zmian."
             }
@@ -183,6 +201,7 @@ fun App(
             repository = repository,
             appearance = appearance,
             autoSyncStatus = autoSyncStatus,
+            pendingLocalChanges = localChangesPending,
             hostSupported = lanHost != null,
             hostStatus = hostStatus,
             hostActive = autoHostActive,
@@ -192,7 +211,7 @@ fun App(
                     onDesktopWindowModeChanged(next.desktopWindowMode)
                 }
                 appearance = next
-                save {
+                save(trackForSync = false) {
                     appearanceSaveLock.withLock {
                         storeLibraryAppearance(appearance)
                     }
