@@ -191,6 +191,8 @@ fun LibraryScreen(
                         onAddBook = onAddBook,
                         onAddCopy = onAddCopy,
                         onAddEdition = onAddEdition,
+                        onLendCopy = onLendCopy,
+                        onReturnLoan = onReturnLoan,
                         modifier = Modifier.weight(1f),
                     )
                 }
