@@ -34,6 +34,7 @@ internal fun BookDiscoveryAssist(
     author: String,
     isbn: String,
     startWithPhoto: Boolean = false,
+    startWithScanner: Boolean = false,
     onTitle: (String) -> Unit,
     onAuthor: (String) -> Unit,
     onIsbn: (String) -> Unit,
@@ -49,6 +50,7 @@ internal fun BookDiscoveryAssist(
     var recognized by remember { mutableStateOf<CoverReading?>(null) }
     var pendingCover by remember { mutableStateOf<ByteArray?>(null) }
     var photoLaunched by remember { mutableStateOf(false) }
+    var scannerLaunched by remember { mutableStateOf(false) }
 
     fun searchByTitle(query: String, person: String) {
         if (loading || query.trim().length < 3) return
@@ -143,6 +145,13 @@ internal fun BookDiscoveryAssist(
         onScanned = { code -> onIsbn(code); searchByIsbn(code) },
         onError = { notice = it },
     )
+
+    LaunchedEffect(startWithScanner) {
+        if (startWithScanner && !scannerLaunched) {
+            scannerLaunched = true
+            scanner?.invoke()
+        }
+    }
 
     LaunchedEffect(startWithPhoto) {
         if (startWithPhoto && !photoLaunched) {
