@@ -37,6 +37,7 @@ kotlin {
             implementation(libs.sqldelight.androidDriver)
             implementation(libs.androidx.activity.compose)
             implementation(libs.google.codeScanner)
+            implementation("com.google.mlkit:text-recognition:16.0.1")
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
