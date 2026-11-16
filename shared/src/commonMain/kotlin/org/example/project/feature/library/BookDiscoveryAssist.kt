@@ -161,10 +161,9 @@ internal fun BookDiscoveryAssist(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Szybkie uzupełnianie", style = MaterialTheme.typography.titleMedium)
+        Text("Znajdź dane", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Zeskanuj kod, sfotografuj okładkę albo wyszukaj książkę po tytule. " +
-                "Wybierz wynik, aby uzupełnić dostępne pola.",
+            "Sprawdź wynik i wybierz właściwe wydanie.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -178,19 +177,19 @@ internal fun BookDiscoveryAssist(
             OutlinedButton(
                 onClick = { searchByIsbn(isbn) },
                 enabled = !loading && isbn.isNotBlank() && isValidIsbn(isbn),
-            ) { Text("Znajdź po ISBN") }
+            ) { Text("Szukaj ISBN") }
             if (!isDesktopPlatform()) {
                 if (camera != null) {
-                    OutlinedButton(onClick = camera, enabled = !loading) { Text("Zdjęcie okładki") }
+                    OutlinedButton(onClick = camera, enabled = !loading) { Text("Aparat") }
                 }
-                OutlinedButton(onClick = picker, enabled = !loading) { Text("Z galerii") }
+                OutlinedButton(onClick = picker, enabled = !loading) { Text("Galeria") }
             }
         }
         OutlinedButton(
             onClick = { searchByTitle(title, author) },
             enabled = !loading && title.trim().length >= 3,
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Wyszukaj po tytule i autorze") }
+        ) { Text("Szukaj po tytule") }
 
         if (loading) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
