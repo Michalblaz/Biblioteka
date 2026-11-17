@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.example.project.core.model.BookEdition
@@ -38,6 +40,8 @@ internal fun LibraryQualityPanel(
     var progress by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
     var checkedCount by remember { mutableIntStateOf(0) }
+    var batchOffset by remember { mutableIntStateOf(0) }
+    var batchJob by remember { mutableStateOf<Job?>(null) }
     var notice by remember { mutableStateOf("") }
     var reviewId by remember { mutableStateOf<String?>(null) }
 
@@ -70,8 +74,14 @@ internal fun LibraryQualityPanel(
 
     fun scanMissing() {
         if (scanning) return
-        val batch = incomplete.take(10).map { it.book }
-        scope.launch {
+        val startIndex = batchOffset.coerceIn(0, incomplete.size)
+        val batch = incomplete.drop(startIndex).take(10).map { it.book }
+        if (batch.isEmpty()) {
+            batchOffset = 0
+            notice = "Przeszukano wszystkie książki. Możesz ponowić wyszukiwanie."
+            return
+        }
+        batchJob = scope.launch {
             scanning = true
             progress = 0
             total = batch.size
@@ -89,6 +99,10 @@ internal fun LibraryQualityPanel(
                 }
                 notice = "Sprawdzono $checkedCount książek. Nowe propozycje: " +
                     suggestions.keys.count { id -> batch.any { it.id == id } } + "."
+                batchOffset = (startIndex + batch.size).takeIf { it < incomplete.size } ?: 0
+            } catch (e: CancellationException) {
+                notice = "Zatrzymano po sprawdzeniu $progress książek."
+                throw e
             } catch (e: Exception) {
                 notice = "Wyszukiwanie przerwane: " + (e.message ?: "brak odpowiedzi katalogu")
             } finally {
@@ -175,7 +189,9 @@ internal fun LibraryQualityPanel(
                         enabled = !scanning,
                         onClick = ::scanMissing,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (scanning) "Sprawdzam katalogi…" else "Znajdź brakujące dane (do 10)") }
+                    ) { Text(if (scanning) "Sprawdzam katalogi…" else
+                        if (batchOffset > 0) "Sprawdź kolejne książki (do 10)"
+                        else "Znajdź brakujące dane (do 10)") }
                     if (scanning && total > 0) {
                         LinearProgressIndicator(
                             progress = { progress.toFloat() / total },
@@ -183,6 +199,9 @@ internal fun LibraryQualityPanel(
                         )
                         Text("Sprawdzono $progress / $total",
                             color = LibraryColors.Muted, fontSize = 12.sp)
+                        TextButton(onClick = { batchJob?.cancel() }) {
+                            Text("Przerwij wyszukiwanie")
+                        }
                     }
                     if (notice.isNotBlank()) {
                         Text(notice, color = LibraryColors.Muted, fontSize = 12.sp)
