@@ -146,12 +146,16 @@ internal fun BookDiscoveryAssist(
         }
     }
 
+    val coverEditor = rememberLibraryCoverEditor(
+        onEdited = { scanCover(it) },
+        onError = { notice = it },
+    )
     val picker = rememberLibraryCoverPicker(
-        onPicked = { scanCover(it) },
+        onPicked = coverEditor,
         onError = { notice = it },
     )
     val camera = rememberLibraryCoverCamera(
-        onPicked = { scanCover(it) },
+        onPicked = coverEditor,
         onError = { notice = it },
     )
     val scanner = rememberLibraryIsbnScanner(
