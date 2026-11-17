@@ -160,28 +160,28 @@ suspend fun lookupBooksByTitle(title: String, author: String = ""): List<IsbnLoo
         val bnQuery = encodeCatalogQuery(titleText)
         val google = async {
             runCatching {
-                fetchCatalogJson(
+                cachedCatalogJson(
                     "https://www.googleapis.com/books/v1/volumes?q=$googleQuery&maxResults=30"
                 )?.decodeToString()?.let(::parseGoogleTitleResults).orEmpty()
             }.getOrDefault(emptyList())
         }
         val open = async {
             runCatching {
-                fetchCatalogJson(
+                cachedCatalogJson(
                     "https://openlibrary.org/search.json?q=$openQuery&fields=title,author_name,publisher,first_publish_year,cover_i,key&limit=30"
                 )?.decodeToString()?.let(::parseOpenLibraryTitleResults).orEmpty()
             }.getOrDefault(emptyList())
         }
         val national = async {
             runCatching {
-                fetchCatalogJson(
+                cachedCatalogJson(
                     "https://data.bn.org.pl/api/institutions/bibs.json?title=$bnQuery&limit=20"
                 )?.decodeToString()?.let(::parseNationalLibraryTitleRecords).orEmpty()
             }.getOrDefault(emptyList())
         }
         val sharedCatalog = async {
             runCatching {
-                fetchCatalogJson(
+                cachedCatalogJson(
                     "https://data.bn.org.pl/api/networks/bibs.json?title=$bnQuery&limit=20"
                 )?.decodeToString()?.let {
                     parseNationalLibraryTitleRecords(it, "Połączone katalogi BN (tytuł)")
