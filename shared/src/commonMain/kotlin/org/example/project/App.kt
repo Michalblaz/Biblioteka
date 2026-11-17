@@ -29,6 +29,7 @@ import org.example.project.core.database.LibraryRepository
 import org.example.project.core.database.newRecordId
 import org.example.project.core.database.currentTimeMillis
 import org.example.project.core.media.readLibraryImage
+import org.example.project.core.catalog.safeGoogleCoverUrl
 import org.example.project.core.media.saveLibraryImage
 import org.example.project.core.designsystem.BibliotekaTheme
 import org.example.project.core.settings.LibraryAppearance
@@ -197,9 +198,12 @@ fun App(
         }
     }
 
-    // Download Open Library covers when saving so they remain available offline.
+    // Download supported catalog covers when saving so they remain available offline.
     suspend fun keepCover(url: String?): String? {
-        if (url == null || !url.startsWith("https://covers.openlibrary.org/b/")) return url
+        if (url == null) return null
+        val supported = url.startsWith("https://covers.openlibrary.org/b/") ||
+            safeGoogleCoverUrl(url) == url
+        if (!supported) return url
         val image = readLibraryImage(url) ?: return url
         return runCatching { saveLibraryImage(image) }.getOrDefault(url)
     }
