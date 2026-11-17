@@ -55,6 +55,7 @@ fun findIncompleteBooks(books: List<LibraryBook>): List<IncompleteBook> =
     books.mapNotNull { book ->
         val missing = buildList {
             if (book.authors.isEmpty()) add("autor")
+            if (book.description.isBlank()) add("opis")
             if (book.editions.none { !it.isbn13.isNullOrBlank() }) add("ISBN")
             if (book.editions.none { !it.publisher.isNullOrBlank() }) add("wydawnictwo")
             if (book.editions.none { it.publicationYear != null }) add("rok wydania")
