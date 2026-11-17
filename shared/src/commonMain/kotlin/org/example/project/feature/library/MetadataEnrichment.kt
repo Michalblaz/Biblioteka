@@ -39,7 +39,7 @@ internal fun enrichedBookForm(book: LibraryBook, hit: IsbnLookupResult): BookFor
     return BookFormData(
         title = book.title,
         author = book.authors.ifEmpty {
-            hit.authors.split(';').map(String::trim).filter(String::isNotBlank)
+            hit.authors.split(';').map { it.trim() }.filter(String::isNotBlank)
         }.joinToString("; "),
         description = book.description.ifBlank { hit.description },
         seriesName = book.seriesName.orEmpty().ifBlank { hit.seriesName.orEmpty() },
