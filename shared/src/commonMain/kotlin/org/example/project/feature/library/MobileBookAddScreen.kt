@@ -33,6 +33,7 @@ import org.example.project.core.model.BookFormData
 import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.isValidIsbn
+import org.example.project.core.model.hasValidIsbnChecksum
 import org.example.project.core.model.parseBookLabels
 
 internal enum class MobileAddMode { MANUAL, ISBN, COVER }
@@ -81,6 +82,7 @@ internal fun MobileBookAddScreen(
     val scope = rememberCoroutineScope()
 
     val validIsbn = isValidIsbn(isbn)
+    val checksumWarning = isbn.isNotBlank() && validIsbn && !hasValidIsbnChecksum(isbn)
     val validYear = year.isBlank() || year.toIntOrNull()?.let { it in 1450..2100 } == true
     val validSeries = seriesNumber.isBlank() ||
         (series.isNotBlank() && seriesNumber.toIntOrNull()?.let { it in 0..10000 } == true)
@@ -447,6 +449,9 @@ internal fun MobileBookAddScreen(
                         isError = !validIsbn,
                         supportingText = {
                             if (!validIsbn) Text("ISBN ma 10 lub 13 znaków.")
+                            else if (checksumWarning) {
+                                Text("Sprawdź cyfrę kontrolną ISBN. Możesz zapisać ręcznie.")
+                            }
                         },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Ascii,
