@@ -163,7 +163,7 @@ internal fun MobileBookAddScreen(
                 snapshot.description.isNotBlank() || snapshot.publisher.isNotBlank() ||
                 snapshot.series.isNotBlank() || snapshot.genres.isNotBlank() ||
                 snapshot.tags.isNotBlank()) {
-                storeMobileBookDraft(snapshot)
+                if (!submitting) storeMobileBookDraft(snapshot)
             }
         }
     }
