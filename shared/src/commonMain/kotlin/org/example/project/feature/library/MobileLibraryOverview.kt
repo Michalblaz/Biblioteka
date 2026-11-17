@@ -118,6 +118,7 @@ internal fun MobileLibraryOverview(
     onOpenSync: () -> Unit,
     onOpenBook: (String) -> Unit,
     onAddBook: (BookFormData) -> Unit,
+    onAddBookConfirmed: suspend (BookFormData) -> Boolean,
     onAddCopy: (String, String) -> Unit,
     onAddEdition: (String, EditionFormData) -> Unit,
     onLendCopy: (String, String, String, Int?, String) -> Unit,
@@ -304,7 +305,9 @@ internal fun MobileLibraryOverview(
             existingBooks = books,
             onBack = { addingBook = false },
             onSave = { book ->
-                onAddBook(book)
+                onAddBookConfirmed(book)
+            },
+            onSaved = {
                 addingBook = false
                 scope.launch { snackbarHostState.showSnackbar("Dodano książkę") }
             },
