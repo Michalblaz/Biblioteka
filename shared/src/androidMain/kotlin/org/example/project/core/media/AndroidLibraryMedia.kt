@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import org.example.project.core.model.hasValidIsbnChecksum
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -206,7 +207,8 @@ actual fun rememberLibraryIsbnScanner(
             .addOnSuccessListener { barcode ->
                 val raw = barcode.rawValue.orEmpty().filter(Char::isDigit)
                 if (raw.length == 13 && (raw.startsWith("978") || raw.startsWith("979"))) {
-                    onScanned(raw)
+                    if (hasValidIsbnChecksum(raw)) onScanned(raw)
+                    else onError("Kod ma błędną cyfrę kontrolną. Spróbuj zeskanować ponownie.")
                 } else {
                     onError("To nie jest kod ISBN/EAN-13 książki (978 lub 979).")
                 }
