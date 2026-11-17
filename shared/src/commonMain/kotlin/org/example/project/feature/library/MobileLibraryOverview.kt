@@ -106,6 +106,7 @@ internal fun MobileLibraryOverview(
     appearance: LibraryAppearance,
     onUpdateAppearance: (LibraryAppearance) -> Unit,
     autoSyncStatus: String,
+    lastSuccessfulSyncAt: Long,
     pendingLocalChanges: Boolean,
     onLocalEdit: () -> Unit,
     hostSupported: Boolean,
@@ -557,6 +558,7 @@ internal fun MobileLibraryOverview(
                                 MobileSyncStatusCard(
                                     status = autoSyncStatus,
                                     pendingLocalChanges = pendingLocalChanges,
+                                    lastSuccessfulSyncAt = lastSuccessfulSyncAt,
                                     autoEnabled = appearance.autoLanSync,
                                     onSyncNow = onSyncNow,
                                     onOpenSync = onOpenSync,
@@ -809,6 +811,7 @@ internal fun MobileLibraryOverview(
                 repository = repository,
                 onChange = onUpdateAppearance,
                 syncStatus = autoSyncStatus,
+                lastSuccessfulSyncAt = lastSuccessfulSyncAt,
                 hostSupported = hostSupported,
                 hostStatus = hostStatus,
                 hostActive = hostActive,
@@ -1068,6 +1071,7 @@ private fun MobileBookTile(
 private fun MobileSyncStatusCard(
     status: String,
     pendingLocalChanges: Boolean,
+    lastSuccessfulSyncAt: Long,
     autoEnabled: Boolean,
     onSyncNow: () -> Unit,
     onOpenSync: () -> Unit,
@@ -1106,6 +1110,13 @@ private fun MobileSyncStatusCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (lastSuccessfulSyncAt > 0L) {
+                    Text(
+                        "Ostatnia pełna: " + formatLoanDate(lastSuccessfulSyncAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (busy) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
