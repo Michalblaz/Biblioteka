@@ -50,6 +50,8 @@ import org.example.project.feature.library.LanSyncDialog
 import org.example.project.core.sync.syncTrustedLanComputerOnce
 import org.example.project.core.sync.loadPendingSyncFlag
 import org.example.project.core.sync.storePendingSyncFlag
+import org.example.project.core.sync.loadLastSuccessfulSyncMillis
+import org.example.project.core.sync.storeLastSuccessfulSyncMillis
 import org.example.project.core.sync.createLanServer
 
 @Composable
@@ -93,6 +95,8 @@ fun App(
     var error by remember { mutableStateOf<String?>(null) }
     var syncOpen by remember { mutableStateOf(false) }
     var autoSyncStatus by remember { mutableStateOf("") }
+    var lastSuccessfulSyncAt by remember { mutableStateOf(0L) }
+    LaunchedEffect(repository) { lastSuccessfulSyncAt = loadLastSuccessfulSyncMillis() }
     var localChangesPending by remember { mutableStateOf(false) }
     var dataRevision by remember { mutableIntStateOf(0) }
     LaunchedEffect(repository) {
@@ -147,10 +151,13 @@ fun App(
                     (if (result.conflicts + result.collectionConflicts > 0)
                         " • konflikty do sprawdzenia: " +
                             (result.conflicts + result.collectionConflicts) else "")
-            if (result != null && result.conflicts == 0 && result.collectionConflicts == 0 &&
-                startedAtRevision == dataRevision) {
-                localChangesPending = false
-                storePendingSyncFlag(false)
+            if (result != null && result.conflicts == 0 && result.collectionConflicts == 0) {
+                lastSuccessfulSyncAt = currentTimeMillis()
+                storeLastSuccessfulSyncMillis(lastSuccessfulSyncAt)
+                if (startedAtRevision == dataRevision) {
+                    localChangesPending = false
+                    storePendingSyncFlag(false)
+                }
             }
         } catch (e: Exception) {
             autoSyncStatus = "Nie udało się połączyć z komputerem. " +
@@ -226,6 +233,7 @@ fun App(
             repository = repository,
             appearance = appearance,
             autoSyncStatus = autoSyncStatus,
+            lastSuccessfulSyncAt = lastSuccessfulSyncAt,
             pendingLocalChanges = localChangesPending,
             onLocalEdit = { markPendingSync() },
             hostSupported = lanHost != null,
