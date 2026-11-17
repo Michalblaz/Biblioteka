@@ -36,6 +36,7 @@ import org.example.project.core.settings.LibraryAppearance
 import org.example.project.core.settings.DesktopWindowMode
 import org.example.project.core.settings.isDesktopPlatform
 import org.example.project.core.database.LibraryRepository
+import org.example.project.core.model.formatLoanDate
 import org.example.project.core.backup.LibraryBackupArchive
 import org.example.project.core.backup.createLibraryBackupZip
 import org.example.project.core.backup.readLibraryBackupZip
@@ -72,6 +73,7 @@ internal fun AppearanceSettingsPanel(
     appearance: LibraryAppearance,
     onChange: (LibraryAppearance) -> Unit,
     syncStatus: String,
+    lastSuccessfulSyncAt: Long = 0L,
     hostSupported: Boolean,
     hostStatus: String,
     hostActive: Boolean,
@@ -276,6 +278,15 @@ internal fun AppearanceSettingsPanel(
         if (syncStatus.isNotBlank()) {
             Text(syncStatus, fontSize = 12.sp, color = LibraryColors.Muted)
         }
+        Text(
+            if (lastSuccessfulSyncAt > 0L)
+                "Ostatnia pełna synchronizacja: " + formatLoanDate(lastSuccessfulSyncAt)
+            else "Brak potwierdzonej pełnej synchronizacji na tym urządzeniu.",
+            fontSize = 12.sp, color = LibraryColors.Muted,
+        )
+        Text("W razie konfliktu użyj ekranu parowania i rozstrzygania zmian. " +
+            "Kopia ZIP jest dostępna wyżej, również bez połączenia LAN.",
+            fontSize = 11.sp, color = LibraryColors.Muted)
         HorizontalDivider()
         if (isDesktopPlatform()) {
             Text("Tryb wyświetlania na komputerze",
