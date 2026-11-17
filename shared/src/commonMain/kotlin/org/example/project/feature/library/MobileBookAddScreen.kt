@@ -505,6 +505,7 @@ internal fun MobileBookAddScreen(
                         isbn = isbn,
                         coverUrl = coverUrl,
                         onCoverChanged = { coverUrl = it },
+                        autoSuggest = true,
                     )
                 }
             }
