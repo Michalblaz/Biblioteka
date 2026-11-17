@@ -16,3 +16,13 @@ actual suspend fun storePendingSyncFlag(pending: Boolean) = withContext(Dispatch
         .edit().putBoolean(KEY, pending).commit()
     Unit
 }
+
+actual suspend fun loadLastSuccessfulSyncMillis(): Long = withContext(Dispatchers.IO) {
+    AndroidLibraryMediaContext.app.getSharedPreferences(PREFS, 0)
+        .getLong("last_successful_sync", 0L)
+}
+actual suspend fun storeLastSuccessfulSyncMillis(value: Long) = withContext(Dispatchers.IO) {
+    AndroidLibraryMediaContext.app.getSharedPreferences(PREFS, 0)
+        .edit().putLong("last_successful_sync", value).commit()
+    Unit
+}
