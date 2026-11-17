@@ -148,6 +148,7 @@ internal fun MobileLibraryOverview(
     var trackingRevision by remember { mutableIntStateOf(0) }
     var addMenu by remember { mutableStateOf(false) }
     var addingBook by remember { mutableStateOf(false) }
+    var addSuccessMessage by remember { mutableStateOf("Dodano książkę") }
     var addMode by remember { mutableStateOf(MobileAddMode.MANUAL) }
     var batchOpen by remember { mutableStateOf(false) }
     var filterDialog by remember { mutableStateOf(false) }
@@ -305,25 +306,24 @@ internal fun MobileLibraryOverview(
             existingBooks = books,
             onBack = { addingBook = false },
             onSave = { book ->
+                addSuccessMessage = "Dodano książkę"
                 onAddBookConfirmed(book)
             },
             onSaved = {
                 addingBook = false
-                scope.launch { snackbarHostState.showSnackbar("Dodano książkę") }
+                scope.launch { snackbarHostState.showSnackbar(addSuccessMessage) }
             },
             onOpenExisting = { bookId ->
                 addingBook = false
                 onOpenBook(bookId)
             },
             onAddCopy = { bookId, editionId ->
+                addSuccessMessage = "Dodano egzemplarz"
                 onAddCopy(bookId, editionId)
-                addingBook = false
-                scope.launch { snackbarHostState.showSnackbar("Dodano egzemplarz") }
             },
             onAddEdition = { bookId, edition ->
+                addSuccessMessage = "Dodano wydanie"
                 onAddEdition(bookId, edition)
-                addingBook = false
-                scope.launch { snackbarHostState.showSnackbar("Dodano wydanie") }
             },
             onBulkScan = {
                 addingBook = false
