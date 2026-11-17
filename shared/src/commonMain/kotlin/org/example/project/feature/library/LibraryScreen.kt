@@ -18,11 +18,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
@@ -59,6 +61,8 @@ import org.example.project.core.media.rememberLibraryCoverPicker
 import org.example.project.core.media.rememberLibraryCoverCamera
 import org.example.project.core.media.rememberLibraryIsbnScanner
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
@@ -1604,6 +1608,27 @@ private data class CoverSuggestion(
     val exactEdition: Boolean,
 )
 
+/** Show distinct book/edition thumbnails before alternative sizes from the same book. */
+private fun coverSuggestions(
+    matches: List<IsbnLookupResult>,
+    confirmed: Boolean,
+): List<CoverSuggestion> {
+    fun option(found: IsbnLookupResult, url: String) = CoverSuggestion(
+        url = url,
+        source = found.source,
+        title = found.title,
+        exactEdition = confirmed,
+    )
+    val main = matches.mapNotNull { found ->
+        found.coverUrl?.let { option(found, it) } ?:
+            found.coverChoices.firstOrNull()?.let { option(found, it) }
+    }
+    val alternatives = matches.flatMap { found ->
+        found.coverChoices.map { option(found, it) }
+    }
+    return (main + alternatives).distinctBy { it.url }.take(16)
+}
+
 /**
  * Photos remain optional; the fallback cover is always usable.
  * Search first for the precise ISBN, then explicitly labeled title-only choices.
@@ -1615,6 +1640,7 @@ internal fun CoverPickerSection(
     onCoverChanged: (String?) -> Unit,
     author: String = "",
     isbn: String = "",
+    autoSuggest: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
@@ -1623,6 +1649,47 @@ internal fun CoverPickerSection(
     var suggested by remember(title, isbn) { mutableStateOf<List<CoverSuggestion>>(emptyList()) }
     var selectionOpen by remember { mutableStateOf(false) }
     var selectionIndex by remember { mutableIntStateOf(0) }
+
+    var automaticSuggestions by remember { mutableStateOf<List<CoverSuggestion>>(emptyList()) }
+    var automaticSearching by remember { mutableStateOf(false) }
+    var automaticFailed by remember { mutableStateOf(false) }
+    // Local, bounded cache: edits to the form won't repeatedly hit rate-limited APIs.
+    val automaticCache = remember { mutableMapOf<String, List<CoverSuggestion>>() }
+
+    LaunchedEffect(autoSuggest, title.trim(), author.trim(), coverUrl) {
+        automaticSuggestions = emptyList()
+        automaticSearching = false
+        automaticFailed = false
+        if (!autoSuggest || coverUrl != null || title.trim().length < 4) return@LaunchedEffect
+
+        // One lookup after the reader finishes typing, never one request per keypress.
+        delay(1_500)
+        val lookupTitle = title.trim()
+        val lookupAuthor = author.trim()
+        val key = lookupTitle.lowercase() + "|" + lookupAuthor.lowercase()
+        val cached = automaticCache[key]
+        if (cached != null) {
+            automaticSuggestions = cached
+            return@LaunchedEffect
+        }
+
+        automaticSearching = true
+        try {
+            val results = withContext(Dispatchers.IO) {
+                lookupBooksByTitle(lookupTitle, lookupAuthor)
+            }
+            val covers = coverSuggestions(results, confirmed = false)
+            if (automaticCache.size >= 6) automaticCache.remove(automaticCache.keys.first())
+            automaticCache[key] = covers
+            automaticSuggestions = covers
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            automaticFailed = true
+        } finally {
+            automaticSearching = false
+        }
+    }
 
     val savePhoto: (ByteArray) -> Unit = { bytes ->
         scope.launch {
@@ -1652,6 +1719,15 @@ internal fun CoverPickerSection(
 
     fun findCovers() {
         if (searching) return
+        // The automatic lookup has already retrieved these title-only covers.
+        // Reuse them instead of issuing four more API requests.
+        if (autoSuggest && automaticSuggestions.isNotEmpty() &&
+            (isbn.isBlank() || !isValidIsbn(isbn))) {
+            suggested = automaticSuggestions
+            selectionIndex = 0
+            selectionOpen = true
+            return
+        }
         if (title.trim().length < 3 && !(isbn.isNotBlank() && isValidIsbn(isbn))) {
             message = "Wpisz tytuł lub ISBN, aby wyszukać okładkę."
             return
@@ -1671,14 +1747,9 @@ internal fun CoverPickerSection(
                         runCatching { lookupBooksByTitle(title, author) }
                             .getOrDefault(emptyList())
                     } else emptyList()
-                    (confirmed + related).flatMap { found ->
-                        (found.coverChoices + listOfNotNull(found.coverUrl)).distinct().map { url ->
-                            CoverSuggestion(
-                                url = url, source = found.source, title = found.title,
-                                exactEdition = found in confirmed,
-                            )
-                        }
-                    }.distinctBy { it.url }.take(16)
+                    (coverSuggestions(confirmed, confirmed = true) +
+                        coverSuggestions(related, confirmed = false))
+                        .distinctBy { it.url }.take(16)
                 }
                 suggested = matches
                 if (matches.isNotEmpty()) {
@@ -1723,12 +1794,75 @@ internal fun CoverPickerSection(
             }
         }
     }
+    if (autoSuggest && coverUrl == null && title.trim().length >= 4) {
+        if (automaticSearching) {
+            Text(
+                "Szukam pasujących okładek…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        } else if (automaticSuggestions.isNotEmpty()) {
+            Text(
+                "Proponowane po tytule",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "Okładka może pochodzić z innego wydania. Dotknij wybranej, aby ją ustawić.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                automaticSuggestions.take(3).forEachIndexed { index, option ->
+                    OutlinedCard(
+                        modifier = Modifier.width(92.dp),
+                        onClick = { onCoverChanged(option.url) },
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            BookCover(
+                                option.title,
+                                BookEdition(
+                                    id = "auto-cover-$index",
+                                    coverUrl = option.url,
+                                ),
+                                Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                "Wybierz",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+            }
+            if (automaticSuggestions.size > 3) {
+                TextButton(onClick = {
+                    suggested = automaticSuggestions
+                    selectionIndex = 0
+                    selectionOpen = true
+                }) { Text("Pozostałe propozycje") }
+            }
+        } else if (automaticFailed) {
+            Text(
+                "Nie udało się pobrać propozycji. Możesz spróbować ręcznie.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
     OutlinedButton(
         onClick = ::findCovers,
-        enabled = !saving && !searching &&
+        enabled = !saving && !searching && !automaticSearching &&
             (title.trim().length >= 3 || isbn.isNotBlank() && isValidIsbn(isbn)),
         modifier = Modifier.fillMaxWidth(),
-    ) { Text(if (searching) "Szukam okładek…" else "Znajdź okładkę online") }
+    ) { Text(if (searching) "Szukam okładek…" else "Znajdź więcej okładek") }
     if (coverUrl != null) {
         TextButton(onClick = { onCoverChanged(null) }, enabled = !saving) {
             Text("Usuń okładkę")
