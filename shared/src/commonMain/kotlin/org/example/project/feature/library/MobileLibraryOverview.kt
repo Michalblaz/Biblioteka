@@ -119,6 +119,7 @@ internal fun MobileLibraryOverview(
     onOpenBook: (String) -> Unit,
     onAddBook: (BookFormData) -> Unit,
     onAddBookConfirmed: suspend (BookFormData) -> Boolean,
+    onUpdateBook: (String, BookFormData) -> Unit,
     onAddCopy: (String, String) -> Unit,
     onAddEdition: (String, EditionFormData) -> Unit,
     onLendCopy: (String, String, String, Int?, String) -> Unit,
@@ -825,7 +826,7 @@ internal fun MobileLibraryOverview(
             ) { VirtualBookcaseView(books, collections, onOpenBook, Modifier.fillMaxSize()) }
             PhonePage.REVIEW -> Box(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp),
-            ) { LibraryQualityPanel(books, onOpenBook, Modifier.fillMaxSize()) }
+            ) { LibraryQualityPanel(books, onOpenBook, onUpdateBook, Modifier.fillMaxSize()) }
         }
         }
         if (page == PhonePage.HOME || page == PhonePage.CATALOG) {
