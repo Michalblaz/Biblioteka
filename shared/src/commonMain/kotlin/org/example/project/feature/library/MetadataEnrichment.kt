@@ -4,6 +4,7 @@ import org.example.project.core.catalog.IsbnLookupResult
 import org.example.project.core.catalog.lookupBooksByTitle
 import org.example.project.core.catalog.lookupIsbnOptions
 import org.example.project.core.catalog.scoreBookMatch
+import org.example.project.core.catalog.isEquivalentIsbn
 import org.example.project.core.model.BookFormData
 import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.isValidIsbn
@@ -34,7 +35,7 @@ internal suspend fun findMetadataSuggestion(book: LibraryBook): IsbnLookupResult
 internal fun enrichedBookForm(book: LibraryBook, hit: IsbnLookupResult): BookFormData {
     val edition = book.primaryEdition
     val isbn = edition?.isbn13.orEmpty()
-    val sameEdition = hit.exactIsbn && isbn.isNotBlank()
+    val sameEdition = hit.exactIsbn && isbn.isNotBlank() && isEquivalentIsbn(isbn, hit.isbn)
     return BookFormData(
         title = book.title,
         author = book.authors.ifEmpty {
