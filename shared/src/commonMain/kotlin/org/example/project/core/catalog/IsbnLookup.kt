@@ -247,14 +247,14 @@ suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
     coroutineScope {
         val national = async {
             runCatching {
-                fetchCatalogJson("https://data.bn.org.pl/api/institutions/bibs.json?isbnIssn=$isbn&limit=20")
+                cachedCatalogJson("https://data.bn.org.pl/api/institutions/bibs.json?isbnIssn=$isbn&limit=20")
                     ?.decodeToString()
                     ?.let { parseNationalLibraryRecords(it, isbn) }
             }.getOrNull().orEmpty()
         }
         val sharedCatalog = async {
             runCatching {
-                fetchCatalogJson("https://data.bn.org.pl/api/networks/bibs.json?isbnIssn=$isbn&limit=20")
+                cachedCatalogJson("https://data.bn.org.pl/api/networks/bibs.json?isbnIssn=$isbn&limit=20")
                     ?.decodeToString()?.let {
                         parseNationalLibraryRecords(it, isbn, "Połączone katalogi BN")
                     }
@@ -262,15 +262,15 @@ suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
         }
         val openLibrary = async {
             runCatching {
-                fetchCatalogJson("https://openlibrary.org/isbn/$isbn.json")?.decodeToString()
+                cachedCatalogJson("https://openlibrary.org/isbn/$isbn.json")?.decodeToString()
                     ?: isbn13To10(isbn)?.let { isbn10 ->
-                        fetchCatalogJson("https://openlibrary.org/isbn/$isbn10.json")?.decodeToString()
+                        cachedCatalogJson("https://openlibrary.org/isbn/$isbn10.json")?.decodeToString()
                     }
             }.getOrNull()
         }
         val google = async {
             runCatching {
-                fetchCatalogJson("https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn&maxResults=30")
+                cachedCatalogJson("https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn&maxResults=30")
                     ?.decodeToString()?.let { parseGoogleBooksOptions(it, isbn) }
             }.getOrNull().orEmpty()
         }
@@ -284,7 +284,7 @@ suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
         candidates.addAll(google.await())
     }
 
-    val search = runCatching { fetchCatalogJson(
+    val search = runCatching { cachedCatalogJson(
         "https://openlibrary.org/search.json?isbn=$isbn&fields=title,author_name,publisher,first_publish_year,cover_i,key&limit=5"
     ) }.getOrNull()?.let { runCatching { parseOpenLibraryResponse(it.decodeToString(), isbn) }.getOrNull() }
     if (candidates.isEmpty() && search != null) {
@@ -306,7 +306,7 @@ suspend fun lookupIsbnOptions(input: String): IsbnLookupOptions {
         }.getOrNull()
     }?.takeIf { Regex("/works/OL[0-9]+W").matches(it) }
     if (workKey != null) {
-        runCatching { fetchCatalogJson("https://openlibrary.org$workKey/editions.json?limit=70") }
+        runCatching { cachedCatalogJson("https://openlibrary.org$workKey/editions.json?limit=70") }
             .getOrNull()?.let { runCatching { parseOpenLibraryWorkEditions(it.decodeToString(), isbn) }
                 .getOrDefault(emptyList()) }
             ?.let(candidates::addAll)
