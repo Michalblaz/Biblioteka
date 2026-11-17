@@ -39,6 +39,7 @@ import org.example.project.core.settings.storeLibraryAppearance
 import org.example.project.core.model.BookCopy
 import org.example.project.core.model.BookEdition
 import org.example.project.core.model.BookFormData
+import org.example.project.core.model.createLibraryBook
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.LibraryBook
@@ -196,6 +197,24 @@ fun App(
         return runCatching { saveLibraryImage(image) }.getOrDefault(url)
     }
 
+    /** Return a real database acknowledgement to the mobile editor. */
+    suspend fun addBookConfirmed(form: BookFormData): Boolean {
+        return try {
+            val book = createLibraryBook(form)
+            withContext(Dispatchers.IO) {
+                val storedCover = keepCover(form.coverUrl)
+                repository.saveBook(
+                    book.copy(editions = book.editions.map { it.copy(coverUrl = storedCover) })
+                )
+            }
+            markPendingSync()
+            true
+        } catch (e: Exception) {
+            error = e.message ?: "Nie udało się zapisać książki."
+            false
+        }
+    }
+
     BibliotekaTheme(appearance.theme) {
         CompositionLocalProvider(LocalLibraryAppearance provides appearance) {
         if (openingVisible) {
@@ -256,39 +275,9 @@ fun App(
                 save { repository.setPrimaryEdition(bookId, editionId) }
             },
             onAddBook = { form ->
-                val bookId = newRecordId()
-                val editionId = newRecordId()
-                val book = LibraryBook(
-                    id = bookId,
-                    title = form.title,
-                    authors = form.authors(),
-                    description = form.description,
-                    seriesName = form.seriesName.ifBlank { null },
-                    seriesOrder = if (form.seriesName.isBlank()) null else form.seriesOrder,
-                    genres = form.genres,
-                    tags = form.tags,
-                    editions = listOf(
-                        BookEdition(
-                            id = editionId,
-                            publisher = form.publisher.ifBlank { null },
-                            isbn13 = form.isbn.ifBlank { null },
-                            publicationYear = form.publicationYear,
-                            binding = form.binding,
-                            coverUrl = form.coverUrl,
-                        ),
-                    ),
-                    copies = if (form.wishlistOnly) emptyList()
-                        else listOf(BookCopy(id = newRecordId(), editionId = editionId)),
-                    primaryEditionId = editionId,
-                    tracking = BookTracking(isWishlisted = form.wishlistOnly),
-                )
-                save {
-                    val stored = keepCover(form.coverUrl)
-                    repository.saveBook(
-                        book.copy(editions = book.editions.map { it.copy(coverUrl = stored) })
-                    )
-                }
+                scope.launch { addBookConfirmed(form) }
             },
+            onAddBookConfirmed = { form -> addBookConfirmed(form) },
             onUpdateBook = { bookId, form ->
                 save {
                     repository.updateBookWithPrimaryEdition(
