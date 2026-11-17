@@ -4,6 +4,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.expandVertically
@@ -504,7 +506,13 @@ internal fun MobileLibraryOverview(
             }
         },
     ) { padding ->
-        when (page) {
+        Crossfade(
+            targetState = page,
+            animationSpec = tween(190),
+            label = "Zmiana widoku biblioteki",
+            modifier = Modifier.fillMaxSize(),
+        ) { shownPage ->
+        when (shownPage) {
             PhonePage.HOME -> {
                 val results = books.filter { matchesBookQuery(it, homeQuery) }
                     .sortedBy { it.title.lowercase() }
@@ -831,6 +839,7 @@ internal fun MobileLibraryOverview(
             PhonePage.REVIEW -> Box(
                 Modifier.fillMaxSize().padding(padding).padding(16.dp),
             ) { LibraryQualityPanel(books, onOpenBook, onUpdateBook, Modifier.fillMaxSize()) }
+        }
         }
         }
         if (page == PhonePage.HOME || page == PhonePage.CATALOG) {
