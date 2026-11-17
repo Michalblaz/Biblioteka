@@ -1,6 +1,10 @@
 package org.example.project.feature.library
 
 import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -1100,17 +1104,9 @@ internal fun BookCover(
             runCatching { bytes?.decodeToImageBitmap() }.getOrNull()
         }
     }
-    val shape = RoundedCornerShape(topStart = 3.dp, topEnd = 9.dp, bottomEnd = 9.dp, bottomStart = 3.dp)
-    if (image != null) {
-        Image(
-            bitmap = image!!,
-            contentDescription = "Okładka książki " + title,
-            contentScale = ContentScale.Fit,
-            modifier = modifier.aspectRatio(0.73f).clip(shape)
-                .background(LibraryColors.Panel),
-        )
-        return
-    }
+    val shape = RoundedCornerShape(
+        topStart = 3.dp, topEnd = 9.dp, bottomEnd = 9.dp, bottomStart = 3.dp,
+    )
     val colors = when (edition.placeholderStyle) {
         CoverStyle.NAVY -> listOf(Color(0xFF425B6A), Color(0xFF142731))
         CoverStyle.PLUM -> listOf(Color(0xFF744D67), Color(0xFF2D253C))
@@ -1118,11 +1114,11 @@ internal fun BookCover(
         CoverStyle.AMBER -> listOf(Color(0xFF937449), Color(0xFF392C25))
     }
     Box(
-        modifier = modifier.aspectRatio(0.73f)
-            .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 9.dp, bottomEnd = 9.dp, bottomStart = 3.dp))
+        modifier = modifier.aspectRatio(0.73f).clip(shape)
             .background(Brush.linearGradient(colors)),
         contentAlignment = Alignment.Center,
     ) {
+        // This polished placeholder stays visible while the remote image loads.
         Column(
             Modifier.fillMaxWidth().padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1131,9 +1127,7 @@ internal fun BookCover(
             val appearance = LocalLibraryAppearance.current
             if (appearance.emblemRef != null && appearance.useEmblemOnMissingCovers) {
                 UserAppearanceImage(
-                    appearance.emblemRef,
-                    "Własna ikona książki",
-                    Modifier.size(40.dp),
+                    appearance.emblemRef, "Własna ikona książki", Modifier.size(40.dp),
                     contentScale = ContentScale.Fit,
                 )
             } else {
@@ -1153,10 +1147,23 @@ internal fun BookCover(
             Spacer(Modifier.height(8.dp))
             Text("◆", color = LibraryColors.Brass, fontSize = 12.sp)
         }
+        AnimatedVisibility(
+            visible = image != null,
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(animationSpec = tween(260)),
+            exit = fadeOut(animationSpec = tween(140)),
+        ) {
+            image?.let { cover ->
+                Image(
+                    bitmap = cover,
+                    contentDescription = "Okładka książki " + title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().background(LibraryColors.Panel),
+                )
+            }
+        }
     }
 }
-
-
 
 @Composable
 internal fun BookEditorDialog(
