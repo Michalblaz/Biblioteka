@@ -41,6 +41,7 @@ import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.CopyOwnership
 import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.ReadingStatus
+import org.example.project.core.model.formatLoanDate
 import org.example.project.core.settings.LibraryAppearance
 
 // Separate phone navigation; the desktop UI remains unchanged.
