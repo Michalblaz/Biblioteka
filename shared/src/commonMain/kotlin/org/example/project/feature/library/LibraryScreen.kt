@@ -783,12 +783,16 @@ private fun BookDetails(
             }
         }
     }
+    val editExistingCover = rememberLibraryCoverEditor(
+        onEdited = saveChosenCover,
+        onError = { coverMessage = it; pendingCoverEdition = null },
+    )
     val chooseCoverPhoto = rememberLibraryCoverPicker(
-        onPicked = saveChosenCover,
+        onPicked = editExistingCover,
         onError = { coverMessage = it; pendingCoverEdition = null },
     )
     val takeCoverPhoto = rememberLibraryCoverCamera(
-        onPicked = saveChosenCover,
+        onPicked = editExistingCover,
         onError = { coverMessage = it; pendingCoverEdition = null },
     )
 
@@ -1718,12 +1722,16 @@ internal fun CoverPickerSection(
         }
     }
 
+    val editPhoto = rememberLibraryCoverEditor(
+        onEdited = savePhoto,
+        onError = { message = it },
+    )
     val gallery = rememberLibraryCoverPicker(
-        onPicked = savePhoto,
+        onPicked = editPhoto,
         onError = { message = it },
     )
     val camera = rememberLibraryCoverCamera(
-        onPicked = savePhoto,
+        onPicked = editPhoto,
         onError = { message = it },
     )
 
