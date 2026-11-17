@@ -1818,8 +1818,9 @@ internal fun CoverPickerSection(
             ) {
                 automaticSuggestions.take(3).forEachIndexed { index, option ->
                     OutlinedCard(
-                        modifier = Modifier.width(92.dp),
-                        onClick = { onCoverChanged(option.url) },
+                        modifier = Modifier.width(92.dp).clickable {
+                            onCoverChanged(option.url)
+                        },
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(5.dp),
