@@ -48,7 +48,8 @@ internal fun MobileBookAddScreen(
     mode: MobileAddMode,
     defaultWishlist: Boolean,
     onBack: () -> Unit,
-    onSave: (BookFormData) -> Unit,
+    onSave: suspend (BookFormData) -> Boolean,
+    onSaved: () -> Unit,
     onBulkScan: () -> Unit,
     existingBooks: List<LibraryBook>,
     onOpenExisting: (String) -> Unit,
@@ -108,12 +109,26 @@ internal fun MobileBookAddScreen(
         wishlist = wishlist, binding = binding.name,
     )
 
-    fun finish(action: () -> Unit) {
+    var saveError by remember { mutableStateOf<String?>(null) }
+
+    /** Never discard the draft until the repository has confirmed success. */
+    fun finish(action: suspend () -> Boolean) {
         if (submitting) return
         submitting = true
+        saveError = null
         scope.launch {
-            storeMobileBookDraft(null)
-            action()
+            try {
+                if (action()) {
+                    runCatching { storeMobileBookDraft(null) }
+                    onSaved()
+                } else {
+                    saveError = "Zapis nie został zakończony. Szkic pozostał na urządzeniu."
+                    submitting = false
+                }
+            } catch (e: Exception) {
+                saveError = e.message ?: "Nie udało się zapisać książki."
+                submitting = false
+            }
         }
     }
 
@@ -220,7 +235,7 @@ internal fun MobileBookAddScreen(
                         Button(onClick = {
                             val id = chosen.book.id
                             val edition = chosen.editionId
-                            finish { onAddCopy(id, edition) }
+                            finish { onAddCopy(id, edition); true }
                         }, modifier = Modifier.fillMaxWidth()) {
                             Text("Dodaj egzemplarz")
                         }
@@ -235,6 +250,7 @@ internal fun MobileBookAddScreen(
                                     publicationYear = data.publicationYear, binding = data.binding,
                                     coverUrl = data.coverUrl,
                                 ))
+                                true
                             }
                         }, modifier = Modifier.fillMaxWidth()) {
                             Text("Dodaj wydanie")
@@ -335,6 +351,16 @@ internal fun MobileBookAddScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                         )
+                    }
+                    saveError?.let { message ->
+                        Text(
+                            message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (submitting) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
