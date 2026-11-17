@@ -46,3 +46,22 @@ fun isValidIsbn(value: String): Boolean {
         (stripped.length == 10 && stripped.take(9).all(Char::isDigit) &&
             (stripped.last().isDigit() || stripped.last() == 'X'))
 }
+
+/**
+ * Strong checksum check for scanned ISBNs, kept separate from the permissive
+ * legacy form validator. Old imported ISBN strings remain editable.
+ */
+fun hasValidIsbnChecksum(raw: String): Boolean {
+    val value = raw.uppercase().filterNot { it == '-' || it.isWhitespace() }
+    if (!isValidIsbn(value) || value.isBlank()) return false
+    return if (value.length == 13) {
+        value.mapIndexed { index, char ->
+            (char - '0') * if (index % 2 == 0) 1 else 3
+        }.sum() % 10 == 0
+    } else {
+        value.mapIndexed { index, char ->
+            val digit = if (char == 'X') 10 else char - '0'
+            digit * (10 - index)
+        }.sum() % 11 == 0
+    }
+}
