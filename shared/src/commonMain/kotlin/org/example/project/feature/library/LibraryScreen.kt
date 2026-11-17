@@ -198,6 +198,7 @@ fun LibraryScreen(
                         onOpenBook = onOpenBook,
                         onAddBook = onAddBook,
                         onAddBookConfirmed = onAddBookConfirmed,
+                        onUpdateBook = onUpdateBook,
                         onAddCopy = onAddCopy,
                         onAddEdition = onAddEdition,
                         onLendCopy = onLendCopy,
@@ -225,6 +226,7 @@ fun LibraryScreen(
                     onSection = { section = it },
                     onOpenBook = onOpenBook,
                     onAddBook = onAddBook,
+                    onUpdateBook = onUpdateBook,
                     onOpenSync = onOpenSync,
                     modifier = Modifier.weight(1f),
                 )
@@ -313,6 +315,7 @@ private fun LibraryOverview(
     onSection: (CatalogSection) -> Unit,
     onOpenBook: (String) -> Unit,
     onAddBook: (BookFormData) -> Unit,
+    onUpdateBook: (String, BookFormData) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var sort by remember { mutableStateOf(CatalogSort.TITLE) }
@@ -404,7 +407,7 @@ private fun LibraryOverview(
                     books, collections, onOpenBook, Modifier.weight(1f),
                 )
                 CatalogSection.REVIEW -> LibraryQualityPanel(
-                    books, onOpenBook, Modifier.weight(1f),
+                    books, onOpenBook, onUpdateBook, Modifier.weight(1f),
                 )
                 else -> LibraryStatsView(books, Modifier.weight(1f))
             }
