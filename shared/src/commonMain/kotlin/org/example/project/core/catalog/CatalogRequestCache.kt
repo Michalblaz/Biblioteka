@@ -24,15 +24,17 @@ internal suspend fun cachedCatalogJson(url: String): ByteArray? {
     val hostMutex = catalogCacheLock.withLock {
         hostLocks.getOrPut(host) { Mutex() }
     }
-    return hostMutex.withLock {
+    return hostMutex.withLock request@{
         // Another query for this host may have completed while we waited.
         val previous = catalogCacheLock.withLock { catalogEntries[url] }
         if (previous != null && previous.expiresAt > currentTimeMillis()) {
-            return@withLock previous.bytes?.copyOf()
+            return@request previous.bytes?.copyOf()
         }
-        val elapsed = currentTimeMillis() - (hostLastRequest[host] ?: 0L)
+        val lastRequest = catalogCacheLock.withLock { hostLastRequest[host] ?: 0L }
+        val elapsed = currentTimeMillis() - lastRequest
         if (elapsed in 0L..649L) delay(650L - elapsed)
-        hostLastRequest[host] = currentTimeMillis()
+        // Requests for different providers can run in parallel; the map is shared.
+        catalogCacheLock.withLock { hostLastRequest[host] = currentTimeMillis() }
 
         val fetched = fetchCatalogJson(url)
         // Never keep large responses in RAM. A missing response is retried soon.
