@@ -122,9 +122,11 @@ fun LibraryScreen(
     onUpdateBook: (String, BookFormData) -> Unit,
     onDeleteBook: (String) -> Unit,
     onAddEdition: (String, EditionFormData) -> Unit,
+    onAddEditionConfirmed: suspend (String, EditionFormData) -> Boolean,
     onUpdateEdition: (String, String, EditionFormData) -> Unit,
     onDeleteEdition: (String, String) -> Unit,
     onAddCopy: (String, String) -> Unit,
+    onAddCopyConfirmed: suspend (String, String) -> Boolean,
     onDeleteCopy: (String, String) -> Unit,
 ) {
     var section by remember { mutableStateOf(CatalogSection.ALL) }
@@ -206,7 +208,9 @@ fun LibraryScreen(
                         onAddBookConfirmed = onAddBookConfirmed,
                         onUpdateBook = onUpdateBook,
                         onAddCopy = onAddCopy,
+                        onAddCopyConfirmed = onAddCopyConfirmed,
                         onAddEdition = onAddEdition,
+                        onAddEditionConfirmed = onAddEditionConfirmed,
                         onLendCopy = onLendCopy,
                         onReturnLoan = onReturnLoan,
                         modifier = Modifier.weight(1f),
