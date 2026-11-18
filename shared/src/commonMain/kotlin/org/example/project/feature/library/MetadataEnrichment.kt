@@ -8,6 +8,7 @@ import org.example.project.core.catalog.isEquivalentIsbn
 import org.example.project.core.model.BookFormData
 import org.example.project.core.model.LibraryBook
 import org.example.project.core.model.isValidIsbn
+import kotlinx.coroutines.CancellationException
 
 /**
  * Advisory search. ISBN confirmation is necessary before transferring
@@ -16,16 +17,25 @@ import org.example.project.core.model.isValidIsbn
 internal suspend fun findMetadataSuggestion(book: LibraryBook): IsbnLookupResult? {
     val isbn = book.primaryEdition?.isbn13.orEmpty()
     val exact = if (isbn.isNotBlank() && isValidIsbn(isbn)) {
-        runCatching { lookupIsbnOptions(isbn).editions.firstOrNull { it.exactIsbn } }
-            .getOrNull()
+        try {
+            lookupIsbnOptions(isbn).editions.firstOrNull { it.exactIsbn }
+        } catch (e: CancellationException) {
+            throw e // the Stop button must cancel ongoing catalog requests
+        } catch (_: Exception) {
+            null
+        }
     } else null
     if (exact != null) return exact
     if (book.title.trim().length < 3) return null
-    return runCatching {
+    return try {
         lookupBooksByTitle(book.title, book.authors.joinToString("; "))
             .firstOrNull { scoreBookMatch(it, book.title, book.authors.joinToString("; ")) >= 120 }
             ?.copy(exactIsbn = false)
-    }.getOrNull()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 }
 
 /**
