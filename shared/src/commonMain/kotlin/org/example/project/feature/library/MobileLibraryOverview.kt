@@ -125,7 +125,9 @@ internal fun MobileLibraryOverview(
     onAddBookConfirmed: suspend (BookFormData) -> Boolean,
     onUpdateBook: (String, BookFormData) -> Unit,
     onAddCopy: (String, String) -> Unit,
+    onAddCopyConfirmed: suspend (String, String) -> Boolean,
     onAddEdition: (String, EditionFormData) -> Unit,
+    onAddEditionConfirmed: suspend (String, EditionFormData) -> Boolean,
     onLendCopy: (String, String, String, Int?, String) -> Unit,
     onReturnLoan: (String, String) -> Unit,
     modifier: Modifier = Modifier,
@@ -324,11 +326,11 @@ internal fun MobileLibraryOverview(
             },
             onAddCopy = { bookId, editionId ->
                 addSuccessMessage = "Dodano egzemplarz"
-                onAddCopy(bookId, editionId)
+                onAddCopyConfirmed(bookId, editionId)
             },
             onAddEdition = { bookId, edition ->
                 addSuccessMessage = "Dodano wydanie"
-                onAddEdition(bookId, edition)
+                onAddEditionConfirmed(bookId, edition)
             },
             onBulkScan = {
                 addingBook = false
