@@ -192,6 +192,9 @@ fun App(
             try {
                 withContext(Dispatchers.IO) { operation() }
                 if (trackForSync) {
+                    // Increment again at commit, since the write may have completed
+                    // while an earlier LAN snapshot was already in flight.
+                    dataRevision++
                     localChangesPending = true
                     storePendingSyncFlag(true)
                 }
