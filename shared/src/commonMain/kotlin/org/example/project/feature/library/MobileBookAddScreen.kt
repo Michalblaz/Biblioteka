@@ -212,7 +212,7 @@ internal fun MobileBookAddScreen(
         val chosen = duplicateMatches.firstOrNull { it.book.id == duplicateId }
             ?: duplicateMatches.first()
         AlertDialog(
-            onDismissRequest = { duplicateMatches = emptyList() },
+            onDismissRequest = { if (!submitting) duplicateMatches = emptyList() },
             title = { Text("Ta książka może już być w bibliotece") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -261,17 +261,18 @@ internal fun MobileBookAddScreen(
                         val id = chosen.book.id
                         duplicateMatches = emptyList()
                         onOpenExisting(id)
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Otwórz istniejącą") }
+                    }, enabled = !submitting, modifier = Modifier.fillMaxWidth()) { Text("Otwórz istniejącą") }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = !submitting, onClick = {
                     duplicateMatches = emptyList()
                     finish { onSave(form()) }
                 }) { Text("Zapisz osobno") }
             },
             dismissButton = {
-                TextButton(onClick = { duplicateMatches = emptyList() }) { Text("Wróć") }
+                TextButton(enabled = !submitting,
+                    onClick = { duplicateMatches = emptyList() }) { Text("Wróć") }
             },
         )
     }
@@ -280,7 +281,9 @@ internal fun MobileBookAddScreen(
         title, author, isbn, publisher, year, series, seriesNumber, genres, tags, description,
     ).any(String::isNotBlank) || coverUrl != null
     val requestBack: () -> Unit = {
-        if (hasDraft) discardDialog = true else onBack()
+        if (!submitting) {
+            if (hasDraft) discardDialog = true else onBack()
+        }
     }
     LibraryBackHandler(enabled = true, onBack = requestBack)
 
@@ -316,7 +319,7 @@ internal fun MobileBookAddScreen(
             TopAppBar(
                 title = { Text("Dodaj książkę", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    IconButton(onClick = requestBack) {
+                    IconButton(onClick = requestBack, enabled = !submitting) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = "Wróć bez zapisu")
                     }
                 },
