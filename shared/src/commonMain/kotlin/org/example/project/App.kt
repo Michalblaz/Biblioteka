@@ -226,6 +226,54 @@ fun App(
         }
     }
 
+    /** The duplicate chooser must await the actual copy transaction. */
+    suspend fun addCopyConfirmed(bookId: String, editionId: String): Boolean {
+        return try {
+            withContext(Dispatchers.IO) {
+                repository.addCopy(
+                    bookId, BookCopy(id = newRecordId(), editionId = editionId),
+                )
+            }
+            markPendingSync()
+            true
+        } catch (e: Exception) {
+            error = e.message ?: "Nie udało się dodać egzemplarza."
+            false
+        }
+    }
+
+    /** Add an independent edition without touching the existing edition's metadata. */
+    suspend fun addEditionConfirmed(bookId: String, form: EditionFormData): Boolean {
+        return try {
+            require(form.isValid()) { "Nieprawidłowy ISBN wydania." }
+            val book = repository.books.value.firstOrNull { it.id == bookId }
+                ?: throw IllegalArgumentException("Książka nie istnieje.")
+            val editionId = newRecordId()
+            val styles = CoverStyle.entries
+            val edition = BookEdition(
+                id = editionId,
+                publisher = form.publisher.ifBlank { null },
+                isbn13 = form.isbn.ifBlank { null },
+                publicationYear = form.publicationYear,
+                binding = form.binding,
+                coverUrl = form.coverUrl,
+                placeholderStyle = styles[book.editions.size % styles.size],
+            )
+            withContext(Dispatchers.IO) {
+                repository.addEdition(
+                    bookId,
+                    edition.copy(coverUrl = keepCover(form.coverUrl)),
+                    BookCopy(id = newRecordId(), editionId = editionId),
+                )
+            }
+            markPendingSync()
+            true
+        } catch (e: Exception) {
+            error = e.message ?: "Nie udało się dodać wydania."
+            false
+        }
+    }
+
     BibliotekaTheme(appearance.theme) {
         CompositionLocalProvider(LocalLibraryAppearance provides appearance) {
         if (openingVisible) {
@@ -301,28 +349,9 @@ fun App(
                 save { repository.deleteBook(bookId) }
             },
             onAddEdition = { bookId, form ->
-                val book = books.firstOrNull { it.id == bookId }
-                if (book != null) {
-                    val editionId = newRecordId()
-                    val styles = CoverStyle.entries
-                    val newEdition = BookEdition(
-                        id = editionId,
-                        publisher = form.publisher.ifBlank { null },
-                        isbn13 = form.isbn.ifBlank { null },
-                        publicationYear = form.publicationYear,
-                        binding = form.binding,
-                        coverUrl = form.coverUrl,
-                        placeholderStyle = styles[book.editions.size % styles.size],
-                    )
-                    save {
-                        repository.addEdition(
-                            bookId,
-                            newEdition.copy(coverUrl = keepCover(form.coverUrl)),
-                            BookCopy(id = newRecordId(), editionId = editionId),
-                        )
-                    }
-                }
+                scope.launch { addEditionConfirmed(bookId, form) }
             },
+            onAddEditionConfirmed = { bookId, form -> addEditionConfirmed(bookId, form) },
             onUpdateEdition = { bookId, editionId, form ->
                 val edition = books.firstOrNull { it.id == bookId }
                     ?.editions?.firstOrNull { it.id == editionId }
@@ -345,12 +374,10 @@ fun App(
                 save { repository.deleteEdition(bookId, editionId) }
             },
             onAddCopy = { bookId, editionId ->
-                save {
-                    repository.addCopy(
-                        bookId,
-                        BookCopy(id = newRecordId(), editionId = editionId),
-                    )
-                }
+                scope.launch { addCopyConfirmed(bookId, editionId) }
+            },
+            onAddCopyConfirmed = { bookId, editionId ->
+                addCopyConfirmed(bookId, editionId)
             },
             onDeleteCopy = { bookId, copyId ->
                 save { repository.deleteCopy(bookId, copyId) }
