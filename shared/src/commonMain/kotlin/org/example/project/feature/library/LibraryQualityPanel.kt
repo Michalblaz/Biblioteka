@@ -28,7 +28,7 @@ import org.example.project.core.designsystem.LibraryColors
 internal fun LibraryQualityPanel(
     books: List<LibraryBook>,
     onOpenBook: (String) -> Unit,
-    onUpdateBook: (String, BookFormData) -> Unit,
+    onAcceptSuggestion: suspend (String, IsbnLookupResult) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val duplicates = remember(books) { findDuplicateSuggestions(books) }
@@ -44,6 +44,8 @@ internal fun LibraryQualityPanel(
     var batchJob by remember { mutableStateOf<Job?>(null) }
     var notice by remember { mutableStateOf("") }
     var reviewId by remember { mutableStateOf<String?>(null) }
+    var accepting by remember { mutableStateOf(false) }
+    var acceptError by remember { mutableStateOf<String?>(null) }
 
     fun searchFor(book: LibraryBook) {
         if (scanning) return
@@ -117,7 +119,7 @@ internal fun LibraryQualityPanel(
         val form = enrichedBookForm(reviewedBook, proposed)
         val changes = enrichmentChanges(reviewedBook, form)
         AlertDialog(
-            onDismissRequest = { reviewId = null },
+            onDismissRequest = { if (!accepting) reviewId = null },
             title = { Text("Uzupełnić tę książkę?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -142,21 +144,41 @@ internal fun LibraryQualityPanel(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    acceptError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (accepting) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = changes.isNotEmpty(),
+                    enabled = changes.isNotEmpty() && !accepting,
                     onClick = {
-                        onUpdateBook(reviewedBook.id, form)
-                        suggestions.remove(reviewedBook.id)
-                        reviewId = null
-                        notice = "Zlecono zapis wybranych uzupełnień."
+                        accepting = true
+                        acceptError = null
+                        scope.launch {
+                            try {
+                                if (onAcceptSuggestion(reviewedBook.id, proposed)) {
+                                    suggestions.remove(reviewedBook.id)
+                                    reviewId = null
+                                    notice = "Uzupełniono dane książki."
+                                } else {
+                                    acceptError = "Nie zapisano uzupełnień. Możesz spróbować ponownie."
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                acceptError = e.message ?: "Zapis nie powiódł się."
+                            } finally {
+                                accepting = false
+                            }
+                        }
                     },
                 ) { Text("Uzupełnij") }
             },
             dismissButton = {
-                TextButton(onClick = {
+                TextButton(enabled = !accepting, onClick = {
                     suggestions.remove(reviewedBook.id)
                     reviewId = null
                 }) { Text("Pomiń") }
