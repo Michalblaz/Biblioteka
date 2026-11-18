@@ -120,6 +120,7 @@ fun LibraryScreen(
     onAddBook: (BookFormData) -> Unit,
     onAddBookConfirmed: suspend (BookFormData) -> Boolean,
     onUpdateBook: (String, BookFormData) -> Unit,
+    onAcceptMetadataSuggestion: suspend (String, IsbnLookupResult) -> Boolean,
     onDeleteBook: (String) -> Unit,
     onAddEdition: (String, EditionFormData) -> Unit,
     onAddEditionConfirmed: suspend (String, EditionFormData) -> Boolean,
@@ -207,6 +208,7 @@ fun LibraryScreen(
                         onAddBook = onAddBook,
                         onAddBookConfirmed = onAddBookConfirmed,
                         onUpdateBook = onUpdateBook,
+                        onAcceptMetadataSuggestion = onAcceptMetadataSuggestion,
                         onAddCopy = onAddCopy,
                         onAddCopyConfirmed = onAddCopyConfirmed,
                         onAddEdition = onAddEdition,
@@ -237,7 +239,7 @@ fun LibraryScreen(
                     onSection = { section = it },
                     onOpenBook = onOpenBook,
                     onAddBook = onAddBook,
-                    onUpdateBook = onUpdateBook,
+                    onAcceptMetadataSuggestion = onAcceptMetadataSuggestion,
                     onOpenSync = onOpenSync,
                     modifier = Modifier.weight(1f),
                 )
@@ -327,7 +329,7 @@ private fun LibraryOverview(
     onSection: (CatalogSection) -> Unit,
     onOpenBook: (String) -> Unit,
     onAddBook: (BookFormData) -> Unit,
-    onUpdateBook: (String, BookFormData) -> Unit,
+    onAcceptMetadataSuggestion: suspend (String, IsbnLookupResult) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     var sort by remember { mutableStateOf(CatalogSort.TITLE) }
@@ -419,7 +421,7 @@ private fun LibraryOverview(
                     books, collections, onOpenBook, Modifier.weight(1f),
                 )
                 CatalogSection.REVIEW -> LibraryQualityPanel(
-                    books, onOpenBook, onUpdateBook, Modifier.weight(1f),
+                    books, onOpenBook, onAcceptMetadataSuggestion, Modifier.weight(1f),
                 )
                 else -> LibraryStatsView(books, Modifier.weight(1f))
             }
