@@ -54,8 +54,8 @@ internal fun MobileBookAddScreen(
     onBulkScan: () -> Unit,
     existingBooks: List<LibraryBook>,
     onOpenExisting: (String) -> Unit,
-    onAddCopy: (String, String) -> Unit,
-    onAddEdition: (String, EditionFormData) -> Unit,
+    onAddCopy: suspend (String, String) -> Boolean,
+    onAddEdition: suspend (String, EditionFormData) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     var title by rememberSaveable { mutableStateOf("") }
@@ -237,7 +237,7 @@ internal fun MobileBookAddScreen(
                         Button(onClick = {
                             val id = chosen.book.id
                             val edition = chosen.editionId
-                            finish { onAddCopy(id, edition); true }
+                            finish { onAddCopy(id, edition) }
                         }, modifier = Modifier.fillMaxWidth()) {
                             Text("Dodaj egzemplarz")
                         }
@@ -252,7 +252,6 @@ internal fun MobileBookAddScreen(
                                     publicationYear = data.publicationYear, binding = data.binding,
                                     coverUrl = data.coverUrl,
                                 ))
-                                true
                             }
                         }, modifier = Modifier.fillMaxWidth()) {
                             Text("Dodaj wydanie")
