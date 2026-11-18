@@ -30,6 +30,7 @@ import org.example.project.core.database.newRecordId
 import org.example.project.core.database.currentTimeMillis
 import org.example.project.core.media.readLibraryImage
 import org.example.project.core.catalog.safeGoogleCoverUrl
+import org.example.project.core.catalog.IsbnLookupResult
 import org.example.project.core.media.saveLibraryImage
 import org.example.project.core.designsystem.BibliotekaTheme
 import org.example.project.core.settings.LibraryAppearance
@@ -41,6 +42,8 @@ import org.example.project.core.model.BookCopy
 import org.example.project.core.model.BookEdition
 import org.example.project.core.model.BookFormData
 import org.example.project.core.model.createLibraryBook
+import org.example.project.feature.library.enrichedBookForm
+import org.example.project.feature.library.enrichmentChanges
 import org.example.project.core.model.CoverStyle
 import org.example.project.core.model.EditionFormData
 import org.example.project.core.model.LibraryBook
@@ -274,6 +277,30 @@ fun App(
         }
     }
 
+    /** Safely apply an approved suggestion to the CURRENT book state. */
+    suspend fun acceptMetadataSuggestion(bookId: String, hit: IsbnLookupResult): Boolean {
+        return try {
+            val updated = withContext(Dispatchers.IO) {
+                val current = repository.books.value.firstOrNull { it.id == bookId }
+                    ?: throw IllegalArgumentException("Nie znaleziono książki.")
+                val proposed = enrichedBookForm(current, hit)
+                if (enrichmentChanges(current, proposed).isEmpty()) {
+                    false
+                } else {
+                    repository.updateBookWithPrimaryEdition(
+                        bookId, proposed.copy(coverUrl = keepCover(proposed.coverUrl))
+                    )
+                    true
+                }
+            }
+            if (updated) markPendingSync()
+            updated
+        } catch (e: Exception) {
+            error = e.message ?: "Nie udało się uzupełnić danych książki."
+            false
+        }
+    }
+
     BibliotekaTheme(appearance.theme) {
         CompositionLocalProvider(LocalLibraryAppearance provides appearance) {
         if (openingVisible) {
@@ -338,6 +365,9 @@ fun App(
                 scope.launch { addBookConfirmed(form) }
             },
             onAddBookConfirmed = { form -> addBookConfirmed(form) },
+            onAcceptMetadataSuggestion = { bookId, hit ->
+                acceptMetadataSuggestion(bookId, hit)
+            },
             onUpdateBook = { bookId, form ->
                 save {
                     repository.updateBookWithPrimaryEdition(
